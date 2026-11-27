@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Cuisine
@@ -11,6 +12,8 @@ namespace Cuisine
         [Range(0f, 1f)] public float masterVolume = 0.85f;
         [Range(0f, 1f)] public float sfxVolume = 0.9f;
         [Range(0f, 1f)] public float musicVolume = 1f;
+        [Tooltip("Écrit dans la console l'état de l'audio toutes les 2 s (pour tester le build WebGL)")]
+        public bool diagnostics;
 
         int sr;
         AudioSource sfxSrc;
@@ -26,8 +29,12 @@ namespace Cuisine
         static readonly int[] Bass = { 33, 34, 33, 32 };
         static float N(int n) => 440f * Mathf.Pow(2f, (n - 69) / 12f);
 
+        float nextDiag;
+        int scheduledCount, playedCount;
+
         void Awake()
         {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             sr = AudioSettings.outputSampleRate;
             sfxSrc = gameObject.AddComponent<AudioSource>();
             sfxSrc.playOnAwake = false;
@@ -38,22 +45,29 @@ namespace Cuisine
                 musicPool.Add(s);
             }
             BuildSfx();
+            if (diagnostics) Debug.Log($"[Audio] {clips.Count} sons générés en {sw.ElapsedMilliseconds} ms · {sr} Hz · dspTime={AudioSettings.dspTime:0.000}");
         }
 
         void Update()
         {
             sfxSrc.volume = masterVolume * sfxVolume;
+            if (diagnostics && Time.unscaledTime >= nextDiag)
+            {
+                nextDiag = Time.unscaledTime + 2;
+                int playing = musicPool.Count(s => s.isPlaying);
+                Debug.Log($"[Audio] t={Time.unscaledTime:0.0}s dspTime={AudioSettings.dspTime:0.000} · musique programmée={scheduledCount} · sources musique en lecture={playing} · effets joués={playedCount} · sfx en lecture={sfxSrc.isPlaying}");
+            }
         }
 
         // ---------------- lecture ----------------
         public void Play(string name, float vol = 1f)
         {
-            if (clips.TryGetValue(name, out var c)) sfxSrc.PlayOneShot(c, vol);
+            if (clips.TryGetValue(name, out var c)) { sfxSrc.PlayOneShot(c, vol); playedCount++; }
         }
 
         public void PlayVariant(string name, int i)
         {
-            if (variants.TryGetValue(name, out var v)) sfxSrc.PlayOneShot(v[((i % v.Length) + v.Length) % v.Length]);
+            if (variants.TryGetValue(name, out var v)) { sfxSrc.PlayOneShot(v[((i % v.Length) + v.Length) % v.Length]); playedCount++; }
         }
 
         public void PlayRandom(string name) => PlayVariant(name, rnd.Next(1000));
@@ -67,6 +81,7 @@ namespace Cuisine
             s.clip = c;
             s.volume = masterVolume * musicVolume;
             s.PlayScheduled(dsp);
+            scheduledCount++;
         }
 
         public void StopMusic()
@@ -114,6 +129,7 @@ namespace Cuisine
                 Add("bass" + b, buf);
             }
             { var buf = Buf(2 * spb + 0.1f); Osc(buf, 0, 210, spb * 2, Wave.Saw, 0.02f, 170); Add("creak", buf); }
+            if (diagnostics) Debug.Log($"[Audio] musique générée ({spb * 1000:0} ms par temps)");
         }
 
         // ---------------- sons ----------------

@@ -11,7 +11,6 @@ namespace Cuisine
 
         readonly List<(Transform t, Material m, float time, float dur, float max)> waves = new List<(Transform, Material, float, float, float)>();
 
-        void Awake() { wavePrefab.gameObject.SetActive(false); }
 
         public void Burst(Vector3 p, int n, Color c)
         {

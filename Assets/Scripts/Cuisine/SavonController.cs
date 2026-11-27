@@ -106,7 +106,7 @@ namespace Cuisine
             Size = Mathf.Max(.6f, Size - .04f);
             g.water = Mathf.Max(0, g.water - 10);
             WetUntil = 0;
-            g.hud.Pop((wet ? "GLISSADE MOUILLÉE" : "GLISSADE") + " · − VOLUME · − EAU", "#bfe6ff");
+            g.hud.Pop((wet ? "GLISSADE MOUILLÉE" : "GLISSADE") + " · - VOLUME · - EAU", "#bfe6ff");
             SlideUntil = t + dur; curSlideSpeed = sp; Vx = Face * sp;
             g.sfx.Play("slide");
         }

@@ -9,7 +9,7 @@ namespace Cuisine
     // Règles de la phase cuisine du proto : frotter sur le temps, eau et mousse, bruit, combo, ulti, fin de partie.
     public class CuisineGame : MonoBehaviour
     {
-        public enum Phase { Play, Trans, Over }
+        public enum Phase { Wait, Play, Trans, Over }
 
         [Header("Références")]
         public InputActionAsset controls;
@@ -79,9 +79,20 @@ namespace Cuisine
             dirt = startDirt;
             DirtUpdate();
 
+            sfx.BuildMusic(Spb);
+            // Le navigateur bloque l'audio jusqu'à la première touche : dspTime reste figé.
+            // On attend qu'il avance pour démarrer le rythme (immédiat dans l'éditeur).
+            phase = Phase.Wait;
+            waitDsp = AudioSettings.dspTime;
+            hud.Banner("CUISINE", "Appuie sur une touche", 3600f, "#ffffff");
+        }
+
+        double waitDsp;
+
+        void Begin()
+        {
             clock.StartAt(.15);
             nextBeat = clock.T0;
-            sfx.BuildMusic(Spb);
             phase = Phase.Play;
             hud.Banner("CUISINE", "Il est tout près. Pas de bruit.", 3.4f, "#ffffff");
         }
@@ -91,10 +102,18 @@ namespace Cuisine
             float dt = Mathf.Min(.05f, Time.deltaTime);
             double t = clock.Now;
 
-            // musique : on programme les temps un peu en avance sur l'horloge audio
+            if (phase == Phase.Wait)
+            {
+                if (AudioSettings.dspTime > waitDsp + .05) Begin();
+                else { soap.Visual(t, dt, 0, this); return; }
+            }
+
+            // musique : on programme les temps un peu en avance sur l'horloge audio,
+            // sans rattraper des temps déjà passés (après un blocage de l'onglet, par exemple)
             if (phase == Phase.Play)
                 while (nextBeat < AudioSettings.dspTime + .12)
                 {
+                    if (nextBeat < AudioSettings.dspTime - .05) { nextBeat += Spb; beatIdx++; continue; }
                     sfx.ScheduleBeat(beatIdx, nextBeat, Spb, Layers);
                     nextBeat += Spb; beatIdx++;
                 }

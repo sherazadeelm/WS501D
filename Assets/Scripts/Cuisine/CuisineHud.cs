@@ -147,7 +147,7 @@ namespace Cuisine
             float wv = g.water / 100f; bool dry = g.water < 8, blink = dry && Mathf.FloorToInt(Time.time * 3) % 2 == 0;
             dropLevel.fillAmount = wv;
             dropLine.color = dry ? (blink ? CuisineArt.Hex("#ff5a3c") : CuisineArt.Hex("#e8b878")) : CuisineArt.Hex("#dff2ff");
-            drop.gameObject.SetActive(g.phase != CuisineGame.Phase.Trans);
+            drop.gameObject.SetActive(g.phase == CuisineGame.Phase.Play || g.phase == CuisineGame.Phase.Wait);
 
             // quand l'eau manque : une goutte rebondit au-dessus de la flaque la plus proche
             bool low = g.phase == CuisineGame.Phase.Play && (g.water < 30 || t < g.dryHintUntil) && !g.onWater;
@@ -190,7 +190,7 @@ namespace Cuisine
             // désactivés quand ils sont invisibles : une image plein écran coûte cher en rendu logiciel
             var fc = flashCol; fc.a = flashA; flash.color = fc;
             flash.enabled = flashA > .005f;
-            float danger = g.phase == CuisineGame.Phase.Play ? g.noise / 100f * .6f : 1;
+            float danger = g.phase == CuisineGame.Phase.Play ? g.noise / 100f * .6f : g.phase == CuisineGame.Phase.Wait ? 0 : 1;
             vignette.color = new Color(170 / 255f, 0, 12 / 255f, danger * .6f);
             vignette.enabled = danger > .01f;
 
