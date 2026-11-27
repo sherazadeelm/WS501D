@@ -34,6 +34,8 @@ namespace Cuisine
 
         void Awake()
         {
+            // journal audio : actif dans un build de développement, ou avec ?diag dans l'adresse de la page
+            if (!Application.isEditor && (Debug.isDebugBuild || Application.absoluteURL.Contains("diag"))) diagnostics = true;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             sr = AudioSettings.outputSampleRate;
             sfxSrc = gameObject.AddComponent<AudioSource>();
@@ -55,7 +57,7 @@ namespace Cuisine
             {
                 nextDiag = Time.unscaledTime + 2;
                 int playing = musicPool.Count(s => s.isPlaying);
-                Debug.Log($"[Audio] t={Time.unscaledTime:0.0}s dspTime={AudioSettings.dspTime:0.000} · musique programmée={scheduledCount} · sources musique en lecture={playing} · effets joués={playedCount} · sfx en lecture={sfxSrc.isPlaying}");
+                Debug.Log($"[Audio] t={Time.unscaledTime:0.0}s images={Time.frameCount} dspTime={AudioSettings.dspTime:0.000} · musique programmée={scheduledCount} · sources musique en lecture={playing} · effets joués={playedCount} · sfx en lecture={sfxSrc.isPlaying}");
             }
         }
 

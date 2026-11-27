@@ -89,6 +89,13 @@ namespace Cuisine
 
         double waitDsp;
 
+#if UNITY_WEBGL && !UNITY_EDITOR
+        [System.Runtime.InteropServices.DllImport("__Internal")] static extern int BrowserAudioRunning();
+        bool AudioUnlocked() => BrowserAudioRunning() == 1;
+#else
+        bool AudioUnlocked() => AudioSettings.dspTime > waitDsp + .05;
+#endif
+
         void Begin()
         {
             clock.StartAt(.15);
@@ -104,7 +111,7 @@ namespace Cuisine
 
             if (phase == Phase.Wait)
             {
-                if (AudioSettings.dspTime > waitDsp + .05) Begin();
+                if (AudioUnlocked()) Begin();
                 else { soap.Visual(t, dt, 0, this); return; }
             }
 
