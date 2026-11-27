@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 
 namespace Cuisine
@@ -47,6 +48,11 @@ namespace Cuisine
         [HideInInspector] public string endReason;
 
         InputAction scrub, power, submit;
+        // horodatages (horloge de l'Input System) des appuis sur « frotter » depuis la dernière image
+        readonly Queue<double> scrubPresses = new Queue<double>();
+        [Tooltip("Juger chaque frappe à l'instant exact de l'appui (horodatage de l'événement) plutôt qu'à l'image suivante")]
+        public bool exactInputTiming = true;
+        [HideInInspector] public double lastInputLagMs;
         double nextBeat, pendingTransAt = -1;
         int beatIdx, lastBeatSeen = int.MinValue;
         float waterSfx;
@@ -64,6 +70,7 @@ namespace Cuisine
         {
             var map = controls.FindActionMap("Cuisine", true);
             scrub = map.FindAction("Scrub", true);
+            scrub.performed += ctx => scrubPresses.Enqueue(ctx.time);
             power = map.FindAction("Power", true);
             submit = map.FindAction("Submit", true);
             map.Enable();
@@ -108,6 +115,7 @@ namespace Cuisine
         {
             float dt = Mathf.Min(.05f, Time.deltaTime);
             double t = clock.Now;
+            if (phase != Phase.Play) scrubPresses.Clear();
 
             if (phase == Phase.Wait)
             {
@@ -137,7 +145,16 @@ namespace Cuisine
 
             if (phase == Phase.Play)
             {
-                if (scrub.WasPressedThisFrame()) OnScrub(t);
+                // L'appui est jugé à l'instant où il a eu lieu : on recule l'heure audio de l'âge de l'événement.
+                // Sans cela, à 10 images/s sur la borne, une frappe pourrait être jugée jusqu'à 100 ms trop tard.
+                while (scrubPresses.Count > 0)
+                {
+                    double age = System.Math.Max(0, InputState.currentTime - scrubPresses.Dequeue());
+                    if (age > .25) age = 0; // horodatage incohérent (onglet en arrière-plan…) : on garde l'heure de l'image
+                    lastInputLagMs = age * 1000;
+                    if (sfx.diagnostics) Debug.Log($"[Frappe] appui jugé {lastInputLagMs:0} ms avant l'image");
+                    OnScrub(exactInputTiming ? t - age : t);
+                }
                 if (power.WasPressedThisFrame()) OnPower(t);
                 soap.Tick(dt, t, this);
                 Rules(t, dt);

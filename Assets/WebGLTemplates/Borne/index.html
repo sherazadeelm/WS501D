@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <title>{{{ PRODUCT_NAME }}}</title>
+    <!-- Gabarit de la borne Anatidae : jeu seul en 1920×1080, fond noir, sans bandeau ni curseur. -->
+    <style>
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #000; cursor: none; }
+      /* rendu interne fixe en 1920×1080, mis à l'échelle de la fenêtre sans déformer (bandes noires si besoin) */
+      #unity-canvas { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; background: #000;
+                      transform: translate(-50%, -50%) scale(var(--echelle, 1)); transform-origin: center; outline: none; }
+      #chargement { position: absolute; left: 50%; top: 50%; width: 480px; height: 6px; margin: -3px 0 0 -240px; background: #1a1a1a; }
+      #chargement div { width: 0; height: 100%; background: #e3202c; }
+      #erreur { position: absolute; left: 0; right: 0; top: 45%; color: #ff8a8f; font: 20px monospace; text-align: center; display: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="unity-canvas" width="1920" height="1080" tabindex="-1"></canvas>
+    <div id="chargement"><div></div></div>
+    <div id="erreur"></div>
+    <script>
+      var canvas = document.querySelector("#unity-canvas");
+      function ajuster() {
+        var e = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+        document.documentElement.style.setProperty("--echelle", e);
+      }
+      window.addEventListener("resize", ajuster);
+      ajuster();
+      // la borne n'a pas de souris : le clavier et le stick doivent arriver au jeu sans clic préalable
+      window.addEventListener("load", function () { window.focus(); canvas.focus(); });
+
+      var buildUrl = "Build";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/{{{ DATA_FILENAME }}}",
+        frameworkUrl: buildUrl + "/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+        workerUrl: buildUrl + "/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+        codeUrl: buildUrl + "/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: buildUrl + "/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        // résolution interne fixe : pas de suivi de la taille de la fenêtre ni de l'écran haute densité
+        matchWebGLToCanvasSize: false,
+        devicePixelRatio: 1,
+        showBanner: function (msg, type) { if (type === "error") montrerErreur(msg); else console.warn(msg); },
+      };
+      function montrerErreur(msg) {
+        var e = document.querySelector("#erreur");
+        e.textContent = msg; e.style.display = "block";
+      }
+
+      var script = document.createElement("script");
+      script.src = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      script.onload = function () {
+        createUnityInstance(canvas, config, function (p) {
+          document.querySelector("#chargement div").style.width = (100 * p) + "%";
+        }).then(function () {
+          document.querySelector("#chargement").style.display = "none";
+          canvas.focus();
+        }).catch(montrerErreur);
+      };
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
