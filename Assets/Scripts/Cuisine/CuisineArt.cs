@@ -106,6 +106,13 @@ namespace Cuisine
                 px[i] = new Color((c.r * a + d.r * d.a * (1 - a)) / oa, (c.g * a + d.g * d.a * (1 - a)) / oa, (c.b * a + d.b * d.a * (1 - a)) / oa, oa);
             }
 
+            // efface une zone (rend les pixels transparents) : trou de la fenêtre, vide sous la table…
+            public void Clear(float x, float y, float w, float h)
+            {
+                for (int j = Mathf.Max(0, (int)y); j < Mathf.Min(H, (int)(y + h)); j++)
+                    for (int i = Mathf.Max(0, (int)x); i < Mathf.Min(W, (int)(x + w)); i++) px[(H - 1 - j) * W + i] = Color.clear;
+            }
+
             public void Rect(float x, float y, float w, float h, Color c)
             {
                 for (int j = Mathf.Max(0, (int)y); j < Mathf.Min(H, (int)(y + h)); j++)

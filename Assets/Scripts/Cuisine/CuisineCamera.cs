@@ -2,53 +2,57 @@ using UnityEngine;
 
 namespace Cuisine
 {
-    // Caméra de face, un peu en hauteur, qui suit le savon de côté avec un léger retard (comme dans le proto).
-    // Elle tremble, zoome sur les coups réussis et se tourne vers le tueur à la fin.
+    // Caméra de côté : elle regarde droit vers le mur du fond (+z), à hauteur fixe, et suit le savon horizontalement
+    // avec un léger retard et une avance dans le sens de la marche. Les calques peints placés à des profondeurs
+    // différentes défilent donc à des vitesses différentes (parallaxe), sans script supplémentaire.
     [RequireComponent(typeof(Camera))]
     public class CuisineCamera : MonoBehaviour
     {
         public CuisineGame game;
-        public float distance = 8.4f;
-        public float height = 2.5f;
-        public float lookHeight = 1.3f;
+        [Tooltip("Distance entre la caméra et le plan de jeu (z = 0)")]
+        public float distance = 10f;
+        [Tooltip("Hauteur fixe de la caméra")]
+        public float height = 2f;
+        [Tooltip("Avance dans le sens de la marche")]
         public float lead = 1.3f;
-        public float minX = 6f, maxX = 51.5f;
-        public float baseFov = 46f;
+        [Tooltip("Limites de la caméra en X : les bords de la pièce restent au bord de l'écran")]
+        public float minX = 6.5f, maxX = 51.5f;
+        public float baseFov = 40f;
+        [Tooltip("Rapidité du suivi (plus grand = plus vif)")]
+        public float follow = 4f;
 
         Camera cam;
-        Vector3 pos;
+        float x, zoom;
 
         void Awake()
         {
             cam = GetComponent<Camera>();
-            pos = transform.position;
+            x = transform.position.x;
         }
 
         void LateUpdate()
         {
             var g = game; var s = g.soap;
             float dt = Time.deltaTime;
-            float cx = Mathf.Clamp(s.X + s.Face * lead, minX, maxX);
-            Vector3 target = new Vector3(cx, height + s.Y * .45f, -distance);
-            Vector3 look = new Vector3(cx, lookHeight + s.Y * .45f, .6f);
-            if (g.phase != CuisineGame.Phase.Play && g.director.killer.gameObject.activeSelf)
+            float tx = Mathf.Clamp(s.X + s.Face * lead, minX, maxX);
+            float tz = 0;
+            // fin de partie : on cadre le savon et le tueur, et on resserre le champ
+            if (g.phase != CuisineGame.Phase.Play && g.phase != CuisineGame.Phase.Wait && g.director.killer.gameObject.activeSelf)
             {
-                var k = g.director.killer.position;
-                target = new Vector3(s.X + 1.4f, 1.5f, -5.6f);
-                look = new Vector3(k.x - .5f, 2.2f, 0);
+                tx = Mathf.Clamp((s.X + g.director.killer.position.x) / 2, minX, maxX);
+                tz = 1;
             }
-            float f = 1 - Mathf.Pow(.0015f, dt);
-            pos += (target - pos) * f;
-            var p = pos;
+            x += (tx - x) * (1 - Mathf.Exp(-follow * dt));
+            zoom += (tz - zoom) * (1 - Mathf.Exp(-3 * dt));
+            var p = new Vector3(x, height, -distance);
             if (g.shake > 0)
             {
                 p.x += (Random.value - .5f) * g.shake; p.y += (Random.value - .5f) * g.shake;
                 g.shake = Mathf.Max(0, g.shake - dt * .8f);
             }
             p.y += g.bump; g.bump *= .82f;
-            transform.position = p;
-            transform.LookAt(look);
-            cam.fieldOfView = baseFov + g.fovKick;
+            transform.SetPositionAndRotation(p, Quaternion.identity);
+            cam.fieldOfView = baseFov - 10 * zoom + g.fovKick;
             g.fovKick *= Mathf.Pow(.02f, dt);
         }
     }

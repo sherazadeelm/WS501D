@@ -29,6 +29,8 @@ namespace Cuisine
         public Renderer beatRing;
         public Renderer bubble;
         public Light soapLight;
+        [Tooltip("Ombre ronde sous le savon : le sol est peint, elle le pose dessus")]
+        public Transform shadowBlob;
 
         // état lu par le jeu
         public float X, Y, Vx, Vy;
@@ -38,6 +40,7 @@ namespace Cuisine
         public float Size = 1;
         public double SlideUntil, WetUntil;
         public float Gulp;
+        public float GroundY;
 
         InputAction move, jump, crouch;
         float holdUp, curSlideSpeed;
@@ -58,6 +61,7 @@ namespace Cuisine
             plats = FindObjectsByType<SidePlatform>(FindObjectsSortMode.None).ToList();
             ceils = FindObjectsByType<SideCeiling>(FindObjectsSortMode.None).ToList();
             hides = FindObjectsByType<HideZone>(FindObjectsSortMode.None).ToList();
+            plats.ForEach(p => p.Sync()); ceils.ForEach(c => c.Sync()); hides.ForEach(h => h.Sync());
             bodyMat = bodyRenderer.material;
             shineMat = shine.material;
             ringMat = beatRing.material;
@@ -130,6 +134,7 @@ namespace Cuisine
             float ny = Y + Vy * dt, ground = 0;
             foreach (var p in plats) if (p.on && X + R * .45f > p.x1 && X - R * .45f < p.x2 && Y >= p.top - .08f) ground = Mathf.Max(ground, p.top);
             if (Vy > 0) foreach (var c in ceils) if (X + R * .5f > c.x1 && X - R * .5f < c.x2 && Y + h <= c.bottom + .02f && ny + h > c.bottom) { ny = c.bottom - h; Vy = 0; }
+            GroundY = ground;
             if (ny <= ground) { ny = ground; Vy = 0; Grounded = true; } else Grounded = false;
             Y = ny;
         }
@@ -174,6 +179,13 @@ namespace Cuisine
             beatRing.transform.localScale = new Vector3(rk, rk, 1);
             beatRing.transform.rotation = Quaternion.Euler(90, 0, 0);
             var rc = ringMat.GetColor("_BaseColor"); rc.a = .25f + .6f * phase01; ringMat.SetColor("_BaseColor", rc);
+
+            if (shadowBlob)
+            {
+                float k = Mathf.Clamp01(1 - (Y - GroundY) / 3f);
+                shadowBlob.position = new Vector3(X, GroundY + .012f, 0);
+                shadowBlob.localScale = new Vector3(1.5f * k * Size, 1.1f * k * Size, 1);
+            }
 
             // l'anneau, la bulle et la lumière ne sont pas enfants du savon : ils ne s'écrasent pas avec lui
             bubble.gameObject.SetActive(t < g.bubbleUntil);
