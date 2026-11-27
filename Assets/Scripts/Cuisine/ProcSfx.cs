@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace Cuisine
+{
+    // Sons et musique générés par le code, à la manière du proto (Web Audio) :
+    // oscillateurs, bruit filtré et enveloppes exponentielles, rendus une fois en AudioClip au démarrage.
+    public class ProcSfx : MonoBehaviour
+    {
+        [Range(0f, 1f)] public float masterVolume = 0.85f;
+        [Range(0f, 1f)] public float sfxVolume = 0.9f;
+        [Range(0f, 1f)] public float musicVolume = 1f;
+
+        int sr;
+        AudioSource sfxSrc;
+        readonly List<AudioSource> musicPool = new List<AudioSource>();
+        int musicNext;
+        readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
+        readonly Dictionary<string, AudioClip[]> variants = new Dictionary<string, AudioClip[]>();
+        System.Random rnd = new System.Random(501);
+
+        // musique 2 du proto (cuisine) : la mineur, 110 BPM
+        static readonly int[][] Chords = { new[] { 45, 48, 52 }, new[] { 46, 50, 53 }, new[] { 45, 48, 52 }, new[] { 44, 47, 51 } };
+        static readonly int[] Box = { 81, 80, 76, 77, 81, 82, 76, 75 };
+        static readonly int[] Bass = { 33, 34, 33, 32 };
+        static float N(int n) => 440f * Mathf.Pow(2f, (n - 69) / 12f);
+
+        void Awake()
+        {
+            sr = AudioSettings.outputSampleRate;
+            sfxSrc = gameObject.AddComponent<AudioSource>();
+            sfxSrc.playOnAwake = false;
+            for (int i = 0; i < 28; i++)
+            {
+                var s = gameObject.AddComponent<AudioSource>();
+                s.playOnAwake = false;
+                musicPool.Add(s);
+            }
+            BuildSfx();
+        }
+
+        void Update()
+        {
+            sfxSrc.volume = masterVolume * sfxVolume;
+        }
+
+        // ---------------- lecture ----------------
+        public void Play(string name, float vol = 1f)
+        {
+            if (clips.TryGetValue(name, out var c)) sfxSrc.PlayOneShot(c, vol);
+        }
+
+        public void PlayVariant(string name, int i)
+        {
+            if (variants.TryGetValue(name, out var v)) sfxSrc.PlayOneShot(v[((i % v.Length) + v.Length) % v.Length]);
+        }
+
+        public void PlayRandom(string name) => PlayVariant(name, rnd.Next(1000));
+
+        void Schedule(string name, double dsp)
+        {
+            if (!clips.TryGetValue(name, out var c)) return;
+            var s = musicPool[musicNext];
+            musicNext = (musicNext + 1) % musicPool.Count;
+            s.Stop();
+            s.clip = c;
+            s.volume = masterVolume * musicVolume;
+            s.PlayScheduled(dsp);
+        }
+
+        public void StopMusic()
+        {
+            foreach (var s in musicPool) s.Stop();
+        }
+
+        // Une mesure de 4 temps : accord + grosse caisse, puis mélodie, basse et batterie selon le combo.
+        public void ScheduleBeat(int i, double t, double spb, int layers)
+        {
+            int pos = i % 4, bar = (i / 4) % 4;
+            if (pos == 0) Schedule("pad" + bar, t);
+            Schedule("kick", t);
+            if (layers >= 1) Schedule("box" + (i % 8), t);
+            if (layers >= 2) Schedule("bass" + bar, t);
+            if (layers >= 3)
+            {
+                Schedule("hat", t + spb / 2);
+                if (pos == 1 || pos == 3) Schedule("snare", t);
+                Schedule("hat2", t + spb / 4);
+            }
+            if (layers < 3) Schedule(pos == 0 ? "tickHi" : "tickLo", t);
+            if (i % 16 == 11) Schedule("creak", t);
+        }
+
+        public void BuildMusic(double spbD)
+        {
+            float spb = (float)spbD;
+            for (int b = 0; b < 4; b++)
+            {
+                var buf = Buf(spb * 4.2f + 0.2f);
+                foreach (var n in Chords[b]) Pad(buf, N(n), spb * 4.2f, 0.022f, 800f);
+                Add("pad" + b, buf);
+            }
+            for (int k = 0; k < 8; k++)
+            {
+                var buf = Buf(spb * 1.6f + 0.05f);
+                Osc(buf, 0, N(Box[k]), spb * 1.6f, Wave.Tri, 0.04f);
+                Add("box" + k, buf);
+            }
+            for (int b = 0; b < 4; b++)
+            {
+                var buf = Buf(spb + 0.1f);
+                Osc(buf, 0, N(Bass[b]), spb * 0.9f, Wave.Saw, 0.17f, 0, 0.01f, Filt.LP, 900f, 150f, spb);
+                Add("bass" + b, buf);
+            }
+            { var buf = Buf(2 * spb + 0.1f); Osc(buf, 0, 210, spb * 2, Wave.Saw, 0.02f, 170); Add("creak", buf); }
+        }
+
+        // ---------------- sons ----------------
+        void BuildSfx()
+        {
+            float[] b;
+            b = Buf(.35f); Kick(b, 0, .6f, 120, 40); Add("kick", b);
+            b = Buf(.1f); Osc(b, 0, 1760, .035f, Wave.Square, .03f); Add("tickHi", b);
+            b = Buf(.1f); Osc(b, 0, 1320, .035f, Wave.Square, .03f); Add("tickLo", b);
+            b = Buf(.1f); Noise(b, 0, .04f, Filt.HP, 7000, .1f); Add("hat", b);
+            b = Buf(.1f); Noise(b, 0, .03f, Filt.HP, 8500, .05f); Add("hat2", b);
+            b = Buf(.2f); Noise(b, 0, .15f, Filt.HP, 1500, .3f); Osc(b, 0, 190, .08f, Wave.Tri, .15f); Add("snare", b);
+
+            b = Buf(.15f); Noise(b, 0, .09f, Filt.BP, 2600, .45f, 2); Add("scrub", b);
+            b = Buf(.2f); Noise(b, 0, .09f, Filt.BP, 2600, .45f, 2); Osc(b, 0, 1046, .1f, Wave.Sine, .1f, 1568); Osc(b, .05f, 1568, .08f, Wave.Sine, .06f); Add("scrubPerfect", b);
+            b = Buf(.4f); Squeak(b); Add("squeak", b);
+            b = Buf(.6f); float[] cf = { 784, 988, 1175, 1568 }; for (int k = 0; k < 4; k++) Osc(b, k * .05f, cf[k], .18f, Wave.Sine, .08f); Noise(b, 0, .5f, Filt.HP, 5000, .25f); Add("clean", b);
+            var drips = new AudioClip[4];
+            for (int k = 0; k < 4; k++) { b = Buf(.1f); Osc(b, 0, 900 + k * 150, .06f, Wave.Sine, .07f, 500); drips[k] = Make("drip" + k, b); }
+            variants["drip"] = drips;
+            b = Buf(.7f); Noise(b, 0, .6f, Filt.BP, 400, .5f, 3, 5000); for (int k = 0; k < 6; k++) Osc(b, .05f * k, 1200 + k * 220, .08f, Wave.Sine, .05f); Add("foam", b);
+            b = Buf(.55f); Osc(b, 0, 300, .5f, Wave.Sine, .15f, 900); Add("bubble", b);
+            b = Buf(.25f); Noise(b, 0, .18f, Filt.BP, 3200, .3f, 6); Osc(b, 0, 1500, .12f, Wave.Square, .04f, 900); Add("dry", b);
+            b = Buf(.6f); for (int k = 0; k < 4; k++) Osc(b, k * .09f, 300 + k * 90, .12f, Wave.Sine, .12f, 650 + k * 120); Noise(b, 0, .5f, Filt.LP, 900, .3f); Add("glug", b);
+            b = Buf(.5f); float[] ff = { 784, 1046, 1318 }; for (int k = 0; k < 3; k++) Osc(b, k * .07f, ff[k], .25f, Wave.Tri, .08f); Add("full", b);
+            b = Buf(.2f); Osc(b, 0, 220, .15f, Wave.Square, .05f, 160); Add("empty", b);
+            b = Buf(1.6f); Breath(b); Add("breath", b);
+            b = Buf(.6f); Kick(b, 0, 1, 140, 30); Noise(b, 0, .5f, Filt.LP, 1500, .8f); Add("slam", b);
+            b = Buf(.6f); Kick(b, 0, .8f, 160, 50); Noise(b, 0, .45f, Filt.HP, 2500, .55f); for (int k = 0; k < 4; k++) Osc(b, k * .04f, 1800 + (float)rnd.NextDouble() * 2600, .25f, Wave.Tri, .05f); Add("crash", b);
+            b = Buf(.35f); Kick(b, 0, .7f, 85, 32); Noise(b, 0, .2f, Filt.LP, 350, .45f); Add("step", b);
+            b = Buf(1f); foreach (var f in new float[] { 880, 932, 1244, 1318 }) Osc(b, 0, f, .9f, Wave.Saw, .06f, f * .97f); Noise(b, 0, .5f, Filt.HP, 3000, .5f); Kick(b, 0, 1, 90, 30); Add("sting", b);
+            var radio = new AudioClip[4];
+            float[] rf = { 523, 659, 587, 494 };
+            for (int k = 0; k < 4; k++) { b = Buf(.3f); Osc(b, 0, rf[k] * .5f, .22f, Wave.Square, .045f); Noise(b, 0, .2f, Filt.BP, 2500, .12f, 3); radio[k] = Make("radio" + k, b); }
+            variants["radio"] = radio;
+            b = Buf(.1f); Osc(b, 0, 180, .05f, Wave.Square, .08f); Add("click", b);
+            b = Buf(1.2f); Noise(b, 0, 1.1f, Filt.BP, 500, .25f, .7f); Osc(b, 0, 240, 1f, Wave.Saw, .04f, 120); Add("door", b);
+            b = Buf(1.4f); foreach (var f in new float[] { 311, 330, 349, 466 }) Osc(b, 0, f, 1.3f, Wave.Saw, .07f, f * .55f); Noise(b, 0, 1f, Filt.BP, 1200, .5f, .8f, 300); Kick(b, 0, 1, 160, 30); Add("scream", b);
+            b = Buf(.15f); Noise(b, 0, .1f, Filt.HP, 3000, .1f); Add("jump", b);
+            b = Buf(.45f); Noise(b, 0, .4f, Filt.BP, 1800, .25f, 1.5f, 600); Add("slide", b);
+            b = Buf(2.3f); Noise(b, 0, 1.4f, Filt.BP, 200, .7f, 1, 6000); float[] uf = { 523, 659, 784, 1046, 1318 }; for (int k = 0; k < 5; k++) Osc(b, k * .06f, uf[k], .5f, Wave.Tri, .1f); Noise(b, 0, 2.2f, Filt.HP, 5000, .35f); Kick(b, 0, 1, 70, 25); Kick(b, .15f, .8f, 60, 25); Add("ulti", b);
+            b = Buf(1.7f); Noise(b, 0, 1.4f, Filt.LP, 1200, .7f); foreach (var f in new float[] { 98, 104, 147 }) Osc(b, 0, f, 1.6f, Wave.Saw, .1f, f * .5f); Add("caught", b);
+            b = Buf(.9f); float[] wf = { 523, 659, 784, 1046 }; for (int k = 0; k < 4; k++) Osc(b, k * .12f, wf[k], .45f, Wave.Tri, .12f); Add("win", b);
+            b = Buf(.3f); float[] cu = { 659, 784, 988 }; for (int k = 0; k < 3; k++) Osc(b, k * .05f, cu[k], .15f, Wave.Tri, .07f); Add("comboUp", b);
+        }
+
+        // ---------------- synthèse ----------------
+        enum Wave { Sine, Square, Saw, Tri }
+        enum Filt { None, LP, HP, BP }
+
+        float[] Buf(float sec) => new float[Mathf.CeilToInt(sec * sr)];
+        void Add(string name, float[] b) => clips[name] = Make(name, b);
+        AudioClip Make(string name, float[] b)
+        {
+            var c = AudioClip.Create(name, b.Length, 1, sr, false);
+            c.SetData(b, 0);
+            return c;
+        }
+
+        // enveloppe du proto : montée exponentielle en a secondes jusqu'à p, puis descente en d secondes
+        static float Env(float t, float a, float p, float d)
+        {
+            if (t < 0) return 0;
+            if (t < a) return 1e-4f * Mathf.Pow(p / 1e-4f, t / a);
+            float u = (t - a) / d;
+            if (u > 1.2f) return 0;
+            return p * Mathf.Pow(1e-4f / p, u);
+        }
+
+        static float Shape(Wave w, double ph)
+        {
+            double x = ph - Math.Floor(ph);
+            switch (w)
+            {
+                case Wave.Sine: return (float)Math.Sin(2 * Math.PI * x);
+                case Wave.Square: return x < .5 ? 1f : -1f;
+                case Wave.Saw: return (float)(2 * x - 1);
+                default: return (float)(x < .5 ? 4 * x - 1 : 3 - 4 * x);
+            }
+        }
+
+        void Osc(float[] b, float t0, float f0, float dur, Wave w, float vol, float f1 = 0, float a = .005f,
+                 Filt filt = Filt.None, float cut0 = 0, float cut1 = 0, float cutDur = 0)
+        {
+            int s0 = (int)(t0 * sr), n = (int)((a + dur + .05f) * sr);
+            double ph = 0;
+            var bq = new Biquad();
+            for (int i = 0; i < n && s0 + i < b.Length; i++)
+            {
+                float t = (float)i / sr;
+                float f = f1 > 0 ? f0 * Mathf.Pow(f1 / f0, Mathf.Min(1, t / dur)) : f0;
+                ph += f / sr;
+                float x = Shape(w, ph);
+                if (filt != Filt.None)
+                {
+                    if ((i & 31) == 0)
+                    {
+                        float c = cut1 > 0 ? cut0 * Mathf.Pow(cut1 / cut0, Mathf.Min(1, t / cutDur)) : cut0;
+                        bq.Set(filt, c, .707f, sr);
+                    }
+                    x = bq.Run(x);
+                }
+                b[s0 + i] += x * Env(t, a, vol, dur);
+            }
+        }
+
+        void Kick(float[] b, float t0, float vol, float f0, float f1) => Osc(b, t0, f0, .3f, Wave.Sine, vol, f1, .003f);
+
+        void Noise(float[] b, float t0, float dur, Filt filt, float freq, float vol, float q = 1, float f2 = 0)
+        {
+            int s0 = (int)(t0 * sr), n = (int)((dur + .05f) * sr);
+            var bq = new Biquad();
+            for (int i = 0; i < n && s0 + i < b.Length; i++)
+            {
+                float t = (float)i / sr;
+                if ((i & 31) == 0)
+                {
+                    float f = f2 > 0 ? freq * Mathf.Pow(f2 / freq, Mathf.Min(1, t / dur)) : freq;
+                    bq.Set(filt, f, filt == Filt.BP ? q : .707f, sr);
+                }
+                float x = (float)(rnd.NextDouble() * 2 - 1);
+                b[s0 + i] += bq.Run(x) * Env(t, .003f, vol, dur);
+            }
+        }
+
+        // nappe : trois scies légèrement désaccordées dans un passe-bas, enveloppe lente
+        void Pad(float[] b, float f, float dur, float vol, float cut)
+        {
+            var bq = new Biquad();
+            bq.Set(Filt.LP, cut, .707f, sr);
+            double ph = rnd.NextDouble();
+            float det = Mathf.Pow(2, ((float)rnd.NextDouble() - .5f) * 14 / 1200f);
+            int n = Mathf.Min(b.Length, (int)(dur * sr));
+            float a = dur * .3f;
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / sr;
+                ph += f * det / sr;
+                float g = t < a ? 1e-4f * Mathf.Pow(vol / 1e-4f, t / a) : vol * Mathf.Pow(1e-4f / vol, (t - a) / (dur - a));
+                b[i] += bq.Run(Shape(Wave.Saw, ph)) * g;
+            }
+        }
+
+        // couinement : onde carrée qui monte, avec un vibrato rapide
+        void Squeak(float[] b)
+        {
+            double ph = 0;
+            int n = Mathf.Min(b.Length, (int)(.35f * sr));
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / sr;
+                float f = Mathf.Lerp(1100, 1700, Mathf.Min(1, t / .25f)) + 120 * Mathf.Sin(2 * Mathf.PI * 38 * t);
+                ph += f / sr;
+                b[i] += Shape(Wave.Square, ph) * Env(t, .01f, .09f, .28f);
+            }
+        }
+
+        void Breath(float[] b)
+        {
+            var bq = new Biquad();
+            bq.Set(Filt.BP, 420, 1.2f, sr);
+            for (int i = 0; i < b.Length; i++)
+            {
+                float t = (float)i / sr;
+                float g = t < .7f ? 1e-4f * Mathf.Pow(.35f / 1e-4f, t / .7f) : .35f * Mathf.Pow(1e-4f / .35f, Mathf.Min(1, (t - .7f) / .8f));
+                b[i] += bq.Run((float)(rnd.NextDouble() * 2 - 1)) * g;
+            }
+        }
+
+        class Biquad
+        {
+            float b0, b1, b2, a1, a2, x1, x2, y1, y2;
+            bool pass = true;
+
+            public void Set(Filt type, float f, float q, int sr)
+            {
+                if (type == Filt.None) { pass = true; return; }
+                pass = false;
+                f = Mathf.Clamp(f, 10, sr * .45f);
+                float w = 2 * Mathf.PI * f / sr, c = Mathf.Cos(w), s = Mathf.Sin(w), al = s / (2 * q);
+                float B0, B1, B2;
+                if (type == Filt.LP) { B0 = (1 - c) / 2; B1 = 1 - c; B2 = (1 - c) / 2; }
+                else if (type == Filt.HP) { B0 = (1 + c) / 2; B1 = -(1 + c); B2 = (1 + c) / 2; }
+                else { B0 = al; B1 = 0; B2 = -al; }
+                float A0 = 1 + al;
+                b0 = B0 / A0; b1 = B1 / A0; b2 = B2 / A0; a1 = -2 * c / A0; a2 = (1 - al) / A0;
+            }
+
+            public float Run(float x)
+            {
+                if (pass) return x;
+                float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                x2 = x1; x1 = x; y2 = y1; y1 = y;
+                return y;
+            }
+        }
+    }
+}

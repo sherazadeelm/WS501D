@@ -1,0 +1,367 @@
+using System.Collections.Generic;
+using System.Linq;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Cuisine
+{
+    // Interface de la cuisine, disposée comme dans le proto (écran 1920×1080) :
+    // en haut à gauche l'affichage magnétoscope et la pièce, en haut à droite le score et le combo,
+    // en bas à gauche le rythme, en bas à droite les jauges BRUIT / TEMPS / ULTI.
+    public class CuisineHud : MonoBehaviour
+    {
+        [Header("Textes des touches (à changer pour la borne)")]
+        public string scrubLabel = "ESPACE";
+        public string powerLabel = "E";
+        [Header("Affichage magnétoscope")]
+        public string osdDate = "NOV. 26 1998  03:47 AM";
+
+        [Header("Ressources")]
+        public TMP_FontAsset font;
+        public Sprite circle, ring, vignetteSprite, dropFill, dropOutline, gaugeNoise, gaugeTime, gaugeUlti;
+
+        [Header("Construit par le constructeur de scène")]
+        public CuisineGame game;
+        public VhsText osdPlay, osdTime, osdDateText, roomName, roomInfo, score, combo, bpm, hint, pop, bannerTitle, bannerSub, bigText, lNoise, lTime, lUlti, arrow, cueText, cueLabel;
+        public Image[] dots;
+        public Image gNoise, gTime, gUlti, cueRing, cueBtn, vignette, flash, dropBg, dropLevel, dropLine, beaconFill, beaconLine;
+        public RectTransform drop, beacon;
+        public CanvasGroup endGroup;
+        public VhsText endTitle, endSub, endScore, endLeft, endRight, endCta;
+        public Button againButton;
+
+        float popT = 9, bigT = 9, flashA, bannerUntil, endShowAt = -1;
+        Vector2 popBase, bigBase;
+        Color flashCol;
+        float startTime;
+        RectTransform canvasRect;
+        Camera cam;
+
+        public bool EndVisible => endGroup.alpha > .99f;
+
+        void Start()
+        {
+            startTime = Time.time;
+            canvasRect = (RectTransform)transform;
+            cam = Camera.main;
+            popBase = pop.Rect.anchoredPosition;
+            bigBase = bigText.Rect.anchoredPosition;
+            pop.Alpha = 0; bigText.Alpha = 0; bannerTitle.Alpha = 0; bannerSub.Alpha = 0;
+            flash.color = Color.clear;
+            endGroup.alpha = 0; endGroup.blocksRaycasts = false; endGroup.interactable = false;
+            againButton.onClick.AddListener(() => game.Restart());
+        }
+
+        // ---------------- messages ----------------
+        public void Pop(string text, string col)
+        {
+            pop.Text = text; pop.Color = CuisineArt.Hex(col); popT = 0;
+        }
+
+        public void BigText(string text, string col)
+        {
+            bigText.Text = text; bigText.Color = CuisineArt.Hex(col); bigT = 0;
+        }
+
+        public void Banner(string title, string sub, float sec, string col = "#ffffff")
+        {
+            bannerTitle.Text = title; bannerTitle.Color = CuisineArt.Hex(col);
+            bannerSub.Text = sub;
+            bannerUntil = Time.time + sec;
+        }
+
+        public void Flash(float a, string col)
+        {
+            flashCol = CuisineArt.Hex(col); flashA = a;
+        }
+
+        public void ShowEnd(string title, string sub, string col, int pts, List<(string, string)> rows, float delay)
+        {
+            endTitle.Text = title; endTitle.Color = CuisineArt.Hex(col);
+            endSub.Text = sub;
+            endScore.Text = pts.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
+            endLeft.Text = string.Join("\n", rows.Select(r => r.Item1));
+            endRight.Text = string.Join("\n", rows.Select(r => r.Item2));
+            endShowAt = Time.time + delay;
+        }
+
+        // ---------------- chaque image ----------------
+        void LateUpdate()
+        {
+            var g = game; var s = g.soap;
+            double t = g.clock.Now;
+            float dt = Time.deltaTime, ph = g.clock.Phase01(t);
+            var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+
+            // magnétoscope
+            float el = Time.time - startTime;
+            osdTime.Text = $"SP {(int)(el / 3600)}:{(int)(el / 60) % 60:00}:{(int)el % 60:00}";
+            osdPlay.Text = g.phase == CuisineGame.Phase.Trans ? "TRACKING" : "PLAY >";
+            osdDateText.Text = osdDate;
+
+            // pièce, score, combo
+            int dn = g.stains.Count(x => x.done);
+            roomInfo.Text = $"PROPRETÉ {Mathf.RoundToInt(dn * 100f / Mathf.Max(1, g.stains.Count))} % · {dn}/{g.stains.Count} TACHES";
+            score.Text = g.score.ToString("N0", fr);
+            combo.Text = $"COMBO ×{g.combo} · MULT ×{g.Mult.ToString("0.0", fr)}";
+            combo.Color = g.combo >= 8 ? CuisineArt.Hex("#f2c94c") : CuisineArt.Hex("#cfcab8");
+
+            // rythme
+            int n = g.clock.BeatDelta(t).n;
+            bpm.Text = $"MUSIQUE 2 · {Mathf.RoundToInt(g.clock.bpm * g.clock.speed)} BPM · COUCHES {g.Layers}/3";
+            for (int i = 0; i < 4; i++)
+            {
+                bool on = ((n % 4) + 4) % 4 == i && ph < .35f && g.phase == CuisineGame.Phase.Play;
+                dots[i].color = on ? CuisineArt.Hex("#f2c94c") : new Color(1, 1, 1, .12f);
+            }
+
+            // jauges
+            gNoise.fillAmount = g.noise / 100f;
+            gTime.fillAmount = Mathf.Max(0, 1 - Mathf.Max(0, n) / (float)g.limitBeats);
+            gUlti.fillAmount = g.ulti / 100f;
+            lNoise.Color = g.noise > 70 ? CuisineArt.Hex("#ff6a3c") : CuisineArt.Hex("#cfcab8");
+            lUlti.Color = g.ulti >= 100 ? Color.white : CuisineArt.Hex("#cfcab8");
+
+            // indication en haut de l'écran
+            hint.Text = g.phase == CuisineGame.Phase.Play ? Hint(t) : "";
+
+            // signal « frappe maintenant »
+            bool cue = g.phase == CuisineGame.Phase.Play && g.NearStain() != null && g.alertUntil == 0;
+            cueRing.transform.parent.gameObject.SetActive(cue);
+            if (cue)
+            {
+                float sc = 1 + 1.4f * (1 - ph);
+                cueRing.rectTransform.localScale = new Vector3(sc, sc, 1);
+                var rc = CuisineArt.Hex("#f2c94c"); rc.a = .35f + .65f * ph; cueRing.color = rc;
+                bool on = ph < .16f || ph > .94f;
+                cueBtn.color = on ? CuisineArt.Hex("#f2c94c") : CuisineArt.Hex("#3a2a06");
+                cueText.Color = on ? CuisineArt.Hex("#1a1406") : CuisineArt.Hex("#f2c94c");
+                cueText.Text = scrubLabel.Length > 3 ? scrubLabel.Substring(0, 3) : scrubLabel;
+                cueLabel.Alpha = on ? 1 : 0;
+            }
+
+            // goutte d'eau au-dessus du savon
+            Place(drop, new Vector3(s.X, s.Y + 1.25f + s.Gulp * .15f, 0));
+            float wv = g.water / 100f; bool dry = g.water < 8, blink = dry && Mathf.FloorToInt(Time.time * 3) % 2 == 0;
+            dropLevel.fillAmount = wv;
+            dropLine.color = dry ? (blink ? CuisineArt.Hex("#ff5a3c") : CuisineArt.Hex("#e8b878")) : CuisineArt.Hex("#dff2ff");
+            drop.gameObject.SetActive(g.phase != CuisineGame.Phase.Trans);
+
+            // quand l'eau manque : une goutte rebondit au-dessus de la flaque la plus proche
+            bool low = g.phase == CuisineGame.Phase.Play && (g.water < 30 || t < g.dryHintUntil) && !g.onWater;
+            var nw = low ? g.NearestWater() : null;
+            beacon.gameObject.SetActive(nw != null);
+            arrow.Alpha = 0;
+            if (nw != null)
+            {
+                float b = Mathf.Abs(Mathf.Sin(Time.time * 4));
+                Place(beacon, new Vector3(nw.X, nw.Y + .9f + b * .45f, .1f));
+                var v = cam.WorldToViewportPoint(new Vector3(nw.X, nw.Y + .5f, .1f));
+                if (v.x < .025f) { arrow.Alpha = 1; arrow.Text = "< EAU"; arrow.Rect.anchorMin = arrow.Rect.anchorMax = new Vector2(.02f, .42f); arrow.Rect.pivot = new Vector2(0, .5f); }
+                else if (v.x > .975f) { arrow.Alpha = 1; arrow.Text = "EAU >"; arrow.Rect.anchorMin = arrow.Rect.anchorMax = new Vector2(.98f, .42f); arrow.Rect.pivot = new Vector2(1, .5f); }
+                arrow.Rect.anchoredPosition = new Vector2(0, Mathf.Sin(Time.time * 5) * 6);
+            }
+
+            // texte qui surgit et s'envole
+            popT += dt;
+            float pk = Mathf.Clamp01(popT / .7f);
+            pop.Alpha = popT < .7f ? 1 - pk : 0;
+            pop.Rect.anchoredPosition = popBase + new Vector2(0, Mathf.Lerp(-.3f, -1.4f, pk) * -80);
+            float psc = Mathf.Lerp(1.15f, 1, pk); pop.Rect.localScale = new Vector3(psc, psc, 1);
+
+            bigT += dt;
+            float bk = bigT / 1.3f;
+            if (bk < 1)
+            {
+                float sc = bk < .2f ? Mathf.Lerp(2.2f, 1, bk / .2f) : bk < .75f ? Mathf.Lerp(1, 1.05f, (bk - .2f) / .55f) : Mathf.Lerp(1.05f, 1.3f, (bk - .75f) / .25f);
+                bigText.Rect.localScale = new Vector3(sc, sc, 1);
+                bigText.Alpha = bk < .75f ? 1 : 1 - (bk - .75f) / .25f;
+            }
+            else bigText.Alpha = 0;
+
+            float ba = Time.time < bannerUntil ? 1 : 0;
+            bannerTitle.Alpha = Mathf.MoveTowards(bannerTitle.Alpha, ba, dt / .25f);
+            bannerSub.Alpha = bannerTitle.Alpha;
+
+            // éclair plein écran et vignette rouge selon la menace
+            flashA = Mathf.Max(0, flashA - dt / .45f);
+            var fc = flashCol; fc.a = flashA; flash.color = fc;
+            float danger = g.phase == CuisineGame.Phase.Play ? g.noise / 100f * .6f : 1;
+            vignette.color = new Color(170 / 255f, 0, 12 / 255f, danger * .6f);
+
+            // écran de fin
+            if (endShowAt > 0 && Time.time >= endShowAt)
+            {
+                endGroup.alpha = Mathf.MoveTowards(endGroup.alpha, 1, dt / .3f);
+                endGroup.blocksRaycasts = endGroup.interactable = true;
+                endCta.Alpha = Mathf.FloorToInt(Time.time / .6f) % 2 == 0 ? 1 : 0;
+            }
+        }
+
+        void Place(RectTransform r, Vector3 world)
+        {
+            var sp = cam.WorldToScreenPoint(world);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, sp, null, out var lp);
+            r.anchoredPosition = lp;
+        }
+
+        string Hint(double t)
+        {
+            var g = game; var s = g.soap; var near = g.NearStain();
+            string KA = scrubLabel, KB = powerLabel;
+            bool nearRadio = g.radio && g.radio.on && Mathf.Abs(s.X - g.radio.X) < 1.6f && Mathf.Abs(s.Y - 1.05f) < .35f;
+            var fin = g.stains.FirstOrDefault(x => x.final);
+            if (g.alertUntil > 0) return "IL ARRIVE…";
+            if (fin && g.FinalLocked && Mathf.Abs(s.X - fin.X) < 2.6f) return "LA GRANDE FLAQUE… NETTOIE D'ABORD TOUT LE RESTE";
+            if (near && near.final) return $"{KA} · LA GRANDE FLAQUE : QUAND ELLE PART, COURS";
+            if (nearRadio) return $"{KA} · ÉTEINS LA RADIO";
+            if (g.radio && g.radio.on) return "LA RADIO FAIT DU BRUIT · SAUTE SUR LE PLAN DE TRAVAIL POUR L'ÉTEINDRE";
+            if (near && g.water < 8) { var w = g.NearestWater(); return "TROP SEC · VA TE MOUILLER DANS LA FLAQUE " + (w && w.X < s.X ? "<" : ">"); }
+            if (near) return $"{KA} · FROTTE SUR LE TEMPS{(g.water >= 8 ? " · MOUSSE ACTIVE" : "")}  ({Mathf.Max(0, Mathf.CeilToInt(near.hp))} restants)";
+            if (!s.Crouch && g.props.Any(p => !p.fallen && Mathf.Abs(p.X - s.X) < 1.8f && Mathf.Abs(p.Y - s.Y) < .5f)) return "OBJET FRAGILE · BAISSE-TOI OU SAUTE PAR-DESSUS";
+            if (g.onWater) return g.water >= 100 ? "PLEIN D'EAU · VA FROTTER LES TACHES" : "LE SAVON BOIT…";
+            if (g.noise > 65 && t >= g.bubbleUntil) return $"TROP DE BRUIT · {KB} BULLE DE SILENCE";
+            if (t < g.bubbleUntil) return "BULLE DE SILENCE ACTIVE";
+            if (s.Hidden) return "CACHÉ SOUS LA TABLE · LE BRUIT BAISSE";
+            if (g.water < 8) { var w = g.NearestWater(); return "SAVON SEC · VA DANS LA FLAQUE " + (w && w.X < s.X ? "<" : ">"); }
+            return "";
+        }
+
+        // ---------------- construction (appelée par le constructeur de scène, dans l'éditeur) ----------------
+        public void Build()
+        {
+            for (int i = transform.childCount - 1; i >= 0; i--) DestroyImmediate(transform.GetChild(i).gameObject);
+            var root = (RectTransform)transform;
+            Color osd = CuisineArt.Hex("#f4f1e8"), muted = CuisineArt.Hex("#cfcab8"), beat = CuisineArt.Hex("#f2c94c");
+
+            vignette = Img("Vignette", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, vignetteSprite, Color.clear);
+            vignette.raycastTarget = false;
+
+            // haut gauche : PLAY et la pièce
+            osdPlay = Txt("OsdPlay", root, new Vector2(0, 1), new Vector2(61, -43), new Vector2(600, 50), 40, osd, TextAlignmentOptions.TopLeft, "PLAY >");
+            roomName = Txt("NomPiece", root, new Vector2(0, 1), new Vector2(61, -115), new Vector2(900, 64), 60, CuisineArt.Hex("#a9d65e"), TextAlignmentOptions.TopLeft, "CUISINE");
+            roomInfo = Txt("Proprete", root, new Vector2(0, 1), new Vector2(61, -172), new Vector2(900, 40), 33, muted, TextAlignmentOptions.TopLeft, "PROPRETÉ 0 %");
+            // haut droite : score
+            score = Txt("Score", root, new Vector2(1, 1), new Vector2(-61, -43), new Vector2(700, 64), 60, osd, TextAlignmentOptions.TopRight, "0");
+            combo = Txt("Combo", root, new Vector2(1, 1), new Vector2(-61, -100), new Vector2(900, 40), 33, muted, TextAlignmentOptions.TopRight, "COMBO ×0");
+            // bas gauche : rythme et compteur
+            var beatRow = Rect("Rythme", root, new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, .5f), new Vector2(61, 136), new Vector2(1000, 32));
+            dots = new Image[4];
+            for (int i = 0; i < 4; i++) dots[i] = Img("Temps" + i, beatRow, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(i * 36 + 12, 0), new Vector2(24, 24), null, new Color(1, 1, 1, .12f));
+            bpm = Txt("Bpm", beatRow, new Vector2(0, .5f), new Vector2(160, 0), new Vector2(800, 40), 31, muted, TextAlignmentOptions.Left, "MUSIQUE 2", new Vector2(0, .5f));
+            osdTime = Txt("OsdTemps", root, new Vector2(0, 0), new Vector2(61, 49), new Vector2(600, 50), 40, osd, TextAlignmentOptions.BottomLeft, "SP 0:00:00", new Vector2(0, 0));
+            osdDateText = Txt("OsdDate", root, new Vector2(1, 0), new Vector2(-61, 49), new Vector2(700, 50), 40, osd, TextAlignmentOptions.BottomRight, osdDate, new Vector2(1, 0));
+            // bas droite : jauges
+            var gauges = Rect("Jauges", root, new Vector2(1, 0), new Vector2(1, 0), new Vector2(1, 0), new Vector2(-61, 120), new Vector2(460, 120));
+            lNoise = Gauge(gauges, "BRUIT", 2, gaugeNoise, muted, out gNoise);
+            lTime = Gauge(gauges, "TEMPS", 1, gaugeTime, CuisineArt.Hex("#e8d9b0"), out gTime);
+            lUlti = Gauge(gauges, "ULTI", 0, gaugeUlti, muted, out gUlti);
+
+            // centre : indication, signal de frappe, messages
+            hint = Txt("Indication", root, new Vector2(.5f, 1), new Vector2(0, -400), new Vector2(1700, 120), 42, beat, TextAlignmentOptions.Top, "");
+            hint.main.enableWordWrapping = hint.red.enableWordWrapping = hint.cyan.enableWordWrapping = true;
+            var cue = Rect("Signal", root, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, .5f), new Vector2(0, 274), new Vector2(92, 92));
+            cueRing = Img("Anneau", cue, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, ring, beat);
+            cueBtn = Img("Bouton", cue, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, circle, CuisineArt.Hex("#3a2a06"));
+            cueBtn.rectTransform.sizeDelta = new Vector2(-10, -10);
+            cueText = Txt("Touche", cue, new Vector2(.5f, .5f), Vector2.zero, new Vector2(92, 92), 38, beat, TextAlignmentOptions.Center, "ESP", new Vector2(.5f, .5f));
+            cueLabel = Txt("Maintenant", cue, new Vector2(.5f, 0), new Vector2(0, -10), new Vector2(400, 50), 40, beat, TextAlignmentOptions.Top, "MAINTENANT");
+            arrow = Txt("FlecheEau", root, new Vector2(.02f, .42f), Vector2.zero, new Vector2(300, 60), 48, CuisineArt.Hex("#7cc8ff"), TextAlignmentOptions.Left, "< EAU", new Vector2(0, .5f));
+            arrow.Alpha = 0;
+            bigText = Txt("GrosTexte", root, new Vector2(.5f, 1), new Vector2(0, -367), new Vector2(1900, 170), 154, Color.white, TextAlignmentOptions.Top, "");
+            bannerTitle = Txt("BanniereTitre", root, new Vector2(.5f, 1), new Vector2(0, -238), new Vector2(1900, 130), 120, Color.white, TextAlignmentOptions.Top, "");
+            bannerSub = Txt("BanniereSous", root, new Vector2(.5f, 1), new Vector2(0, -372), new Vector2(1600, 100), 40, CuisineArt.Hex("#e4dfcf"), TextAlignmentOptions.Top, "");
+            bannerSub.main.enableWordWrapping = bannerSub.red.enableWordWrapping = bannerSub.cyan.enableWordWrapping = true;
+            pop = Txt("Pop", root, new Vector2(.5f, .5f), new Vector2(0, -22), new Vector2(1600, 90), 75, Color.white, TextAlignmentOptions.Center, "", new Vector2(.5f, .5f));
+
+            // goutte d'eau au-dessus du savon et balise au-dessus de la flaque
+            drop = DropIcon("GoutteSavon", root, .42f, out dropBg, out dropLevel, out dropLine);
+            beacon = DropIcon("GoutteFlaque", root, .5f, out _, out beaconFill, out beaconLine);
+            beaconFill.fillAmount = 1;
+
+            flash = Img("Eclair", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, null, Color.clear);
+            flash.raycastTarget = false;
+
+            // écran de fin
+            var end = Rect("Fin", root, Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
+            endGroup = end.gameObject.AddComponent<CanvasGroup>();
+            var bg = Img("Fond", end, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, vignetteSprite, new Color(0, 0, 0, .95f));
+            bg.type = Image.Type.Simple;
+            Img("Assombrir", end, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, null, new Color(.03f, .05f, .08f, .55f));
+            endTitle = Txt("Titre", end, new Vector2(.5f, .5f), new Vector2(0, 330), new Vector2(1800, 120), 110, CuisineArt.Hex("#e3202c"), TextAlignmentOptions.Center, "IL T'A TROUVÉ", new Vector2(.5f, .5f));
+            endSub = Txt("SousTitre", end, new Vector2(.5f, .5f), new Vector2(0, 245), new Vector2(1600, 50), 36, muted, TextAlignmentOptions.Center, "", new Vector2(.5f, .5f));
+            endScore = Txt("Score", end, new Vector2(.5f, .5f), new Vector2(0, 150), new Vector2(1000, 110), 100, Color.white, TextAlignmentOptions.Center, "0", new Vector2(.5f, .5f));
+            endLeft = Txt("Libelles", end, new Vector2(.5f, .5f), new Vector2(-20, 70), new Vector2(560, 260), 36, osd, TextAlignmentOptions.TopRight, "", new Vector2(1, 1));
+            endRight = Txt("Valeurs", end, new Vector2(.5f, .5f), new Vector2(20, 70), new Vector2(400, 260), 36, beat, TextAlignmentOptions.TopLeft, "", new Vector2(0, 1));
+            var btnImg = Img("Rejouer", end, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -260), new Vector2(260, 70), null, CuisineArt.Hex("#e3202c"));
+            againButton = btnImg.gameObject.AddComponent<Button>();
+            againButton.targetGraphic = btnImg;
+            var bt = Txt("Texte", btnImg.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(260, 70), 44, Color.white, TextAlignmentOptions.Center, "REJOUER", new Vector2(.5f, .5f));
+            bt.main.raycastTarget = false;
+            endCta = Txt("Appuie", end, new Vector2(.5f, .5f), new Vector2(0, -350), new Vector2(1000, 50), 36, beat, TextAlignmentOptions.Center, "ESPACE OU BOUTON A", new Vector2(.5f, .5f));
+        }
+
+        RectTransform Rect(string name, Transform parent, Vector2 aMin, Vector2 aMax, Vector2 pivot, Vector2 pos, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            var r = (RectTransform)go.transform;
+            r.SetParent(parent, false);
+            r.anchorMin = aMin; r.anchorMax = aMax; r.pivot = pivot;
+            r.anchoredPosition = pos; r.sizeDelta = size;
+            return r;
+        }
+
+        Image Img(string name, Transform parent, Vector2 aMin, Vector2 aMax, Vector2 pos, Vector2 size, Sprite sp, Color c)
+        {
+            var r = Rect(name, parent, aMin, aMax, new Vector2(.5f, .5f), pos, size);
+            var im = r.gameObject.AddComponent<Image>();
+            im.sprite = sp; im.color = c; im.raycastTarget = false;
+            return im;
+        }
+
+        VhsText Txt(string name, Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, float fs, Color c, TextAlignmentOptions align, string text, Vector2? pivot = null)
+        {
+            var pv = pivot ?? new Vector2(anchor.x, anchor.y);
+            var r = Rect(name, parent, anchor, anchor, pv, pos, size);
+            r.gameObject.AddComponent<CanvasGroup>();
+            var v = r.gameObject.AddComponent<VhsText>();
+            float off = fs * .06f;
+            v.red = Layer(r, "Rouge", new Color(1, 30 / 255f, 70 / 255f, .7f), -off, fs, align);
+            v.cyan = Layer(r, "Cyan", new Color(40 / 255f, 200 / 255f, 1, .7f), off, fs, align);
+            v.main = Layer(r, "Texte", c, 0, fs, align);
+            v.Text = text;
+            return v;
+        }
+
+        TMP_Text Layer(RectTransform parent, string name, Color c, float dx, float fs, TextAlignmentOptions align)
+        {
+            var r = Rect(name, parent, Vector2.zero, Vector2.one, new Vector2(.5f, .5f), new Vector2(dx, 0), Vector2.zero);
+            var t = r.gameObject.AddComponent<TextMeshProUGUI>();
+            t.font = font; t.fontSize = fs; t.color = c; t.alignment = align;
+            t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false;
+            t.characterSpacing = 4;
+            return t;
+        }
+
+        VhsText Gauge(RectTransform parent, string label, int row, Sprite fill, Color labelCol, out Image fillImg)
+        {
+            var r = Rect("Jauge" + label, parent, new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), new Vector2(0, row * 40), new Vector2(0, 34));
+            var l = Txt("Libelle", r, new Vector2(0, .5f), Vector2.zero, new Vector2(110, 34), 31, labelCol, TextAlignmentOptions.Left, label, new Vector2(0, .5f));
+            var bg = Img("Fond", r, new Vector2(0, .5f), new Vector2(1, .5f), new Vector2(60, 0), new Vector2(-120, 21), null, new Color(1, 1, 1, .07f));
+            fillImg = Img("Remplissage", bg.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, fill, Color.white);
+            fillImg.type = Image.Type.Filled; fillImg.fillMethod = Image.FillMethod.Horizontal; fillImg.fillOrigin = 0; fillImg.fillAmount = 0;
+            return l;
+        }
+
+        RectTransform DropIcon(string name, RectTransform parent, float scale, out Image bg, out Image level, out Image line)
+        {
+            var r = Rect(name, parent, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(.5f, .5f), Vector2.zero, new Vector2(64, 84) * scale * 1.6f);
+            bg = Img("Fond", r, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, dropFill, new Color(10 / 255f, 20 / 255f, 30 / 255f, .55f));
+            level = Img("Niveau", r, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, dropFill, CuisineArt.Hex("#4fb2ff"));
+            level.type = Image.Type.Filled; level.fillMethod = Image.FillMethod.Vertical; level.fillOrigin = 0;
+            line = Img("Contour", r, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, dropOutline, CuisineArt.Hex("#dff2ff"));
+            return r;
+        }
+    }
+}
