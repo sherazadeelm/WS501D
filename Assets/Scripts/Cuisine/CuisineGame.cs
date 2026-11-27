@@ -46,7 +46,7 @@ namespace Cuisine
         [HideInInspector] public RadioProp radio;
         [HideInInspector] public string endReason;
 
-        InputAction scrub, power, submit, quit;
+        InputAction scrub, power, submit;
         double nextBeat, pendingTransAt = -1;
         int beatIdx, lastBeatSeen = int.MinValue;
         float waterSfx;
@@ -66,7 +66,6 @@ namespace Cuisine
             scrub = map.FindAction("Scrub", true);
             power = map.FindAction("Power", true);
             submit = map.FindAction("Submit", true);
-            quit = map.FindAction("Quit", true);
             map.Enable();
 
             stains = FindObjectsByType<Stain>(FindObjectsSortMode.None).OrderBy(s => s.X).ToList();
@@ -102,8 +101,7 @@ namespace Cuisine
 
             if (phase == Phase.Over)
             {
-                if (hud.EndVisible && (submit.WasPressedThisFrame())) Restart();
-                if (quit.WasPressedThisFrame()) Restart();
+                if (hud.EndVisible && submit.WasPressedThisFrame()) Restart();
                 return;
             }
 
@@ -119,8 +117,6 @@ namespace Cuisine
                 Rules(t, dt);
             }
             else if (phase == Phase.Trans && t >= transUntil) EndGame();
-
-            if (quit.WasPressedThisFrame()) Restart();
 
             soap.Visual(t, dt, ph, this);
             float pulse = Mathf.Max(0, 1 - ph * 4);
@@ -287,7 +283,7 @@ namespace Cuisine
             fx.Wave(SoapPos(0), 14, 1.1f, Color.white); fx.Wave(SoapPos(0), 10, .9f, CuisineArt.Hex("#bfe6ff"));
             foreach (var s in stains.ToList()) if (!s.done && !s.final && Mathf.Abs(s.X - soap.X) < 14) { s.hp = 0; CleanStain(s); }
             noise = 0;
-            fx.Burst(SoapPos(.5f), 160, Color.white);
+            fx.Burst(SoapPos(.5f), 40, Color.white); // 160 dans le proto : réduit pour le rendu logiciel de la borne
         }
 
         void UpdateStain(Stain s)

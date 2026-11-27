@@ -163,7 +163,6 @@ namespace Cuisine
     public class RadioProp : MonoBehaviour
     {
         public Renderer dial;
-        public Light glow;
         public bool on;
         Material dialMat;
 
@@ -178,34 +177,33 @@ namespace Cuisine
             if (dialMat == null) return;
             var c = v ? CuisineArt.Hex("#ffb040") : CuisineArt.Hex("#332211");
             dialMat.SetColor("_BaseColor", c);
-            dialMat.SetColor("_EmissionColor", v ? c * 1.5f : Color.black);
-            if (glow) glow.enabled = v;
+            dialMat.SetColor("_EmissionColor", v ? c * 2.5f : Color.black);
         }
     }
 
-    // Ampoule nue qui pend du plafond.
+    // Ampoule nue qui pend du plafond. Sa lumière sur le décor est précalculée (lightmap) :
+    // à l'exécution, seuls l'ampoule émissive et son halo clignotent, sans lumière temps réel.
     public class Bulb : MonoBehaviour
     {
-        public Light pointLight;
         public Renderer glow;
         public Renderer halo;
-        [HideInInspector] public float baseIntensity;
         Material glowMat, haloMat;
         Color col, haloCol;
 
         void Awake()
         {
-            baseIntensity = pointLight.intensity;
             glowMat = glow.material; haloMat = halo.material;
             col = glowMat.GetColor("_BaseColor");
             haloCol = haloMat.GetColor("_BaseColor");
         }
 
-        public void SetLevel(float k)
+        public void SetLevel(float k) => SetLevel(k, col);
+
+        public void SetLevel(float k, Color c)
         {
-            pointLight.intensity = baseIntensity * k;
-            glowMat.SetColor("_BaseColor", col * (k > 0 ? 1 : .1f));
-            var h = haloCol; h.a *= k; haloMat.SetColor("_BaseColor", h);
+            glowMat.SetColor("_BaseColor", c * Mathf.Max(.1f, k));
+            var h = c; h.a = haloCol.a * k; haloMat.SetColor("_BaseColor", h);
+            halo.enabled = k > .01f;
         }
     }
 }

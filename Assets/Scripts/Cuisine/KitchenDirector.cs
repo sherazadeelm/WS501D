@@ -15,7 +15,9 @@ namespace Cuisine
         public Transform killerHead;
         public Transform endDoor;
         public SidePlatform endDoorPlat;
-        public Light salonLight;
+        [Tooltip("Ampoule du salon (émissive) : orange, puis rouge quand il approche")]
+        public Bulb salonBulb;
+        [Tooltip("La seule lumière temps réel de la scène")]
         public Light soapLight;
         public Bulb[] bulbs;
         [Tooltip("Position X du centre de la fenêtre")]
@@ -130,10 +132,10 @@ namespace Cuisine
                 if (i == bulbs.Length - 1 && stage >= 2) k *= .7f;
                 bulbs[i].SetLevel(k);
             }
-            if (salonLight)
+            if (salonBulb)
             {
-                salonLight.color = stage >= 2 ? CuisineArt.Hex("#ff3020") : CuisineArt.Hex("#ffa060");
-                salonLight.intensity = (.9f + stage * .35f) * (flick && Random.value < .3f ? .2f : 1) * 2.2f;
+                var c = stage >= 2 ? CuisineArt.Hex("#ff3020") : CuisineArt.Hex("#ffa060");
+                salonBulb.SetLevel((.7f + stage * .15f) * (flick && Random.value < .3f ? .2f : 1), c);
             }
             if (scareUntil > 0 && t > scareUntil) scareUntil = 0;
         }

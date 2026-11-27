@@ -50,6 +50,7 @@ namespace Cuisine
             pop.Alpha = 0; bigText.Alpha = 0; bannerTitle.Alpha = 0; bannerSub.Alpha = 0;
             flash.color = Color.clear;
             endGroup.alpha = 0; endGroup.blocksRaycasts = false; endGroup.interactable = false;
+            endGroup.gameObject.SetActive(false);
             againButton.onClick.AddListener(() => game.Restart());
         }
 
@@ -186,13 +187,17 @@ namespace Cuisine
 
             // éclair plein écran et vignette rouge selon la menace
             flashA = Mathf.Max(0, flashA - dt / .45f);
+            // désactivés quand ils sont invisibles : une image plein écran coûte cher en rendu logiciel
             var fc = flashCol; fc.a = flashA; flash.color = fc;
+            flash.enabled = flashA > .005f;
             float danger = g.phase == CuisineGame.Phase.Play ? g.noise / 100f * .6f : 1;
             vignette.color = new Color(170 / 255f, 0, 12 / 255f, danger * .6f);
+            vignette.enabled = danger > .01f;
 
             // écran de fin
             if (endShowAt > 0 && Time.time >= endShowAt)
             {
+                endGroup.gameObject.SetActive(true);
                 endGroup.alpha = Mathf.MoveTowards(endGroup.alpha, 1, dt / .3f);
                 endGroup.blocksRaycasts = endGroup.interactable = true;
                 endCta.Alpha = Mathf.FloorToInt(Time.time / .6f) % 2 == 0 ? 1 : 0;
