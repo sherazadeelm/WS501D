@@ -1,0 +1,1563 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>He's Still Inside Plateforme</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=VT323&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+/* Layout : écran de borne 16:9 en haut, commandes / tests / réglages dessous. Thème unique sombre, celui du jeu. */
+:root {
+  --bg: #06080d;
+  --panel: #0e121b;
+  --line: #1d2533;
+  --fg: #dfe5ee;
+  --muted: #8b95a6;
+  --blood: #e3202c;
+  --beat: #f2c94c;
+  --water: #5bb8ff;
+  --wood: #2b1a0e;
+  --f-display: "Anton", Impact, "Arial Narrow", sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+html, body { background: var(--bg); color: var(--fg); }
+body { font-family: var(--f-body); font-size: 15px; line-height: 1.55; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 48px; }
+.wrap { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+header.top h1 { font-family: var(--f-display); font-weight: 400; color: var(--blood); font-size: 44px; margin: 0; line-height: 1; letter-spacing: .02em; }
+header.top p { margin: 0; color: var(--muted); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+
+.screen { position: relative; width: 100%; aspect-ratio: 16 / 9; max-width: 100%; background: #000; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; user-select: none; }
+#gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.screen.novhs #gl { filter: saturate(.72) contrast(1.12); }
+.screen:not(.novhs) #grain, .screen:not(.novhs) #vig2 { display: none; }
+#grain { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: overlay; opacity: .16; }
+#vig2 { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 45%, rgba(0,0,0,.62) 100%); }
+.hud { position: absolute; inset: 0; pointer-events: none; font-size: clamp(9px, 1.15vw, 14px); }
+.plaque { position: absolute; padding: .7em 1.1em; border: 2px solid #3a2414; border-radius: 6px; background: repeating-linear-gradient(92deg, #2b1a0e 0 7px, #24160c 7px 11px, #2f1d10 11px 19px); display: flex; flex-direction: column; gap: .15em; }
+.plaque .big { font-family: var(--f-display); font-size: 2.2em; line-height: 1.05; letter-spacing: .04em; color: #e9dcc0; font-variant-numeric: tabular-nums; }
+.plaque .small { font-weight: 600; letter-spacing: .1em; color: #c9b98f; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+#hudRoom { left: 2.2%; top: 3.5%; }
+#hudScore { right: 2.2%; top: 3.5%; align-items: flex-end; }
+#hudBeat { position: absolute; left: 2.2%; bottom: 4%; display: flex; align-items: center; gap: .9em; }
+.dots { display: flex; gap: .55em; }
+.dots span { width: 1.25em; height: 1.25em; border-radius: 50%; background: #2c2a22; transition: background .05s; }
+.dots span.on { background: var(--beat); box-shadow: 0 0 1em var(--beat); }
+.lbl { font-weight: 600; letter-spacing: .12em; color: var(--muted); text-transform: uppercase; }
+#hudGauges { position: absolute; right: 2.2%; bottom: 4%; width: 19em; display: flex; flex-direction: column; gap: .55em; }
+.gauge { display: grid; grid-template-columns: 5.2em 1fr; align-items: center; gap: .7em; }
+.gauge .bar { height: .8em; border-radius: .4em; background: #1a2030; overflow: hidden; }
+.gauge .fill { height: 100%; width: 0%; }
+#hudLives { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); display: none; gap: .5em; align-items: center; }
+#hudLives span.l { width: 2.4em; height: 1.5em; border-radius: .55em; background: #f0a7bd; }
+#hudLives span.l.off { background: transparent; border: 2px dashed #7a5a3a; }
+#cue { position: absolute; left: 50%; bottom: 21%; width: 4.2em; height: 4.2em; transform: translateX(-50%); }
+#cue .btn { position: absolute; inset: 0; border-radius: 50%; background: #3a2a06; border: 3px solid var(--beat); color: var(--beat); font: 700 1.25em/1 var(--f-body); display: flex; align-items: center; justify-content: center; }
+#cue .btn.on { background: var(--beat); color: #1a1406; box-shadow: 0 0 2.2em var(--beat); }
+#cue .ring { position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--beat); }
+#cue .lbl2 { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: .4em; font-family: var(--f-display); font-size: 1.4em; letter-spacing: .08em; color: var(--beat); opacity: 0; white-space: nowrap; }
+#bigText { position: absolute; left: 0; right: 0; top: 34%; text-align: center; font-family: var(--f-display); font-size: 7em; line-height: 1; color: #fff; opacity: 0; pointer-events: none; text-shadow: 0 0 40px rgba(180,230,255,.9); }
+#bigText.go { animation: big 1.3s ease-out forwards; }
+@keyframes big { 0% { opacity: 1; transform: scale(2.2); } 20% { opacity: 1; transform: scale(1); } 75% { opacity: 1; transform: scale(1.05); } 100% { opacity: 0; transform: scale(1.3); } }
+@media (prefers-reduced-motion: reduce) { #bigText.go { animation-duration: .01s; } }
+#hint { position: absolute; left: 50%; top: 17%; transform: translateX(-50%); font-family: var(--f-display); font-size: 1.9em; letter-spacing: .06em; color: var(--beat); white-space: nowrap; text-shadow: 0 2px 8px #000; }
+#banner { position: absolute; left: 0; right: 0; top: 22%; text-align: center; font-family: var(--f-display); font-size: 5.5em; line-height: 1; letter-spacing: .03em; color: #fff; text-shadow: 0 0 30px rgba(0,0,0,.9); opacity: 0; transition: opacity .25s; }
+#banner small { display: block; font-size: .32em; letter-spacing: .3em; margin-top: .4em; color: var(--muted); }
+#pop { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); font-family: var(--f-display); font-size: 2.6em; letter-spacing: .04em; white-space: nowrap; opacity: 0; }
+#pop.go { animation: pop .7s ease-out forwards; }
+@keyframes pop { 0% { opacity: 1; transform: translate(-50%, -30%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -140%) scale(1); } }
+#vign { position: absolute; inset: 0; pointer-events: none; }
+#flash { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; }
+
+.overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; background: radial-gradient(ellipse at 50% 60%, rgba(8,12,20,.45), rgba(0,0,0,.9) 72%); padding: 16px; }
+.overlay[hidden] { display: none; }
+.overlay h2 { font-family: var(--f-display); font-weight: 400; color: var(--blood); font-size: clamp(40px, 8.5vw, 108px); line-height: .95; margin: 0; letter-spacing: .02em; }
+.overlay h3 { font-family: var(--f-display); font-weight: 400; font-size: clamp(28px, 5vw, 60px); margin: 0; line-height: 1; letter-spacing: .02em; }
+.overlay .sub { color: var(--muted); text-transform: uppercase; letter-spacing: .14em; font-size: clamp(10px, 1.3vw, 14px); margin: 0; max-width: 46em; }
+.overlay .cta { font-family: var(--f-mono); color: var(--beat); font-size: clamp(12px, 1.5vw, 16px); animation: blink 1.2s steps(2, start) infinite; margin: 4px 0 0; }
+@keyframes blink { to { visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { .overlay .cta { animation: none; } #pop.go { animation-duration: .01s; } }
+.howto { display: flex; flex-direction: column; gap: 4px; font-size: clamp(11px, 1.35vw, 15px); color: var(--fg); margin: 4px 0; }
+.howto b { font-family: var(--f-mono); color: var(--beat); font-weight: 500; margin-right: 6px; }
+.results { font-family: var(--f-mono); font-size: clamp(11px, 1.4vw, 15px); display: grid; grid-template-columns: auto auto; gap: 2px 26px; text-align: left; font-variant-numeric: tabular-nums; }
+.results span:nth-child(even) { text-align: right; color: var(--beat); }
+.bigscore { font-family: var(--f-display); font-size: clamp(30px, 6vw, 64px); line-height: 1; font-variant-numeric: tabular-nums; }
+button.play { font: 600 15px var(--f-body); background: var(--blood); color: #fff; border: 0; border-radius: 4px; padding: 10px 22px; cursor: pointer; }
+button.play:focus-visible, .settings input:focus-visible, .settings select:focus-visible, .settings button:focus-visible, .pad button:focus-visible { outline: 2px solid var(--beat); outline-offset: 2px; }
+
+.pad { display: none; gap: 8px; justify-content: space-between; }
+.pad .grp { display: flex; gap: 8px; flex-wrap: wrap; }
+.pad button { width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--fg); font: 700 17px var(--f-body); touch-action: none; }
+.pad button.a { background: #3a2a06; color: var(--beat); }
+.pad button.b { background: #0a2236; color: var(--water); }
+.pad button.c { background: #1d1430; color: #c9b4ff; }
+@media (pointer: coarse) { .pad { display: flex; } }
+
+.cols { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 18px; }
+@media (max-width: 880px) { .cols { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; min-width: 0; }
+.card h4 { margin: 0 0 10px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 14px; align-items: baseline; margin: 0; }
+.keys dt { font-family: var(--f-mono); font-size: 12px; color: var(--beat); white-space: nowrap; }
+.keys dd { margin: 0; font-size: 14px; }
+.card ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.card p { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+.settings { display: flex; flex-direction: column; gap: 10px; }
+.settings label { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 13px; align-items: center; }
+.settings label output { font-family: var(--f-mono); font-size: 12px; color: var(--beat); font-variant-numeric: tabular-nums; }
+.settings input[type=range], .settings select { grid-column: 1 / -1; width: 100%; }
+.settings input[type=range] { accent-color: var(--blood); }
+.settings select { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 5px 6px; font: inherit; }
+.settings .row { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.settings .chk { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.settings button { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; font: 12px var(--f-body); cursor: pointer; }
+#err { color: #ff8a8f; font-size: 14px; }
+/* ---- look cassette VHS : affichage magnétoscope et interface en surimpression ---- */
+:root { --f-vcr: "VT323", "JetBrains Mono", ui-monospace, Consolas, monospace; --osd: #f4f1e8; }
+.vcr { font-family: var(--f-vcr); color: var(--osd); text-shadow: -.09em 0 rgba(255,30,70,.7), .09em 0 rgba(40,200,255,.7), 0 0 .35em rgba(255,255,255,.35); letter-spacing: .06em; }
+#osd { position: absolute; inset: 0; pointer-events: none; font-size: clamp(12px, 2.05vw, 30px); }
+#osdPlay { position: absolute; left: 3.2%; top: 4%; }
+#osdPlay.rec { color: #ff4a4a; animation: blink 1s steps(2, start) infinite; }
+#osdTime { position: absolute; left: 3.2%; bottom: 4.5%; }
+#osdDate { position: absolute; right: 3.2%; bottom: 4.5%; }
+#sig { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font-size: 2.2em; letter-spacing: .12em; }
+#waterArrow { position: absolute; top: 58%; display: none; align-items: center; gap: .4em; font-family: var(--f-vcr); font-size: 2.2em; color: #7cc8ff; text-shadow: 0 0 .5em rgba(60,160,255,.8); animation: wbob .6s ease-in-out infinite alternate; }
+#waterArrow.l { left: 2%; display: flex; } #waterArrow.r { right: 2%; display: flex; }
+#waterArrow i { width: .7em; height: .7em; background: #5bb8ff; border-radius: 0 50% 50% 50%; transform: rotate(45deg); box-shadow: 0 0 .6em #5bb8ff; }
+@keyframes wbob { to { transform: translateY(-.25em); } }
+@media (prefers-reduced-motion: reduce) { #waterArrow { animation: none; } }
+.screen.photo .hud { display: none; }
+.screen.photo #osdTime { display: none; }
+/* l'interface du jeu prend le style magnétoscope */
+.plaque { background: none; border: 0; padding: 0; }
+.plaque .big { font-family: var(--f-vcr); font-size: 2.6em; line-height: .95; letter-spacing: .05em; color: var(--osd) !important; text-shadow: -.06em 0 rgba(255,30,70,.7), .06em 0 rgba(40,200,255,.7); }
+.plaque .small { font-family: var(--f-vcr); font-weight: 400; font-size: 1.45em; color: #cfcab8; letter-spacing: .08em; text-shadow: -.06em 0 rgba(255,30,70,.5), .06em 0 rgba(40,200,255,.5); }
+#hudRoom { left: 3.2%; top: 11%; }
+#hudScore { right: 3.2%; top: 4%; }
+#hudBeat { left: 3.2%; bottom: 11.5%; }
+#hudGauges { right: 3.2%; bottom: 11.5%; width: 20em; }
+.lbl { font-family: var(--f-vcr); font-weight: 400; font-size: 1.4em; letter-spacing: .1em; color: #cfcab8; text-shadow: -.06em 0 rgba(255,30,70,.5), .06em 0 rgba(40,200,255,.5); }
+.gauge { grid-template-columns: 4.6em 1fr; }
+.gauge .bar { height: .95em; border-radius: 0; background: rgba(255,255,255,.07); }
+.gauge .fill { -webkit-mask: repeating-linear-gradient(90deg, #000 0 .5em, transparent .5em .68em); mask: repeating-linear-gradient(90deg, #000 0 .5em, transparent .5em .68em); box-shadow: 0 0 .6em currentColor; }
+.dots span { border-radius: 0; width: 1.1em; height: 1.1em; background: rgba(255,255,255,.12); }
+#hint { top: 37%; width: 90%; text-align: center; white-space: normal !important; font-family: var(--f-vcr); font-size: 1.85em; letter-spacing: .05em; text-shadow: -.06em 0 rgba(255,30,70,.6), .06em 0 rgba(40,200,255,.6), 0 2px 8px #000; }
+#cue .btn { font-family: var(--f-vcr); font-weight: 400; font-size: 1.7em; }
+#cue .lbl2 { font-family: var(--f-vcr); font-size: 1.8em; }
+#pop { font-family: var(--f-vcr); font-size: 3.4em; text-shadow: -.06em 0 rgba(255,30,70,.6), .06em 0 rgba(40,200,255,.6); }
+#banner { text-shadow: -.04em 0 rgba(255,30,70,.75), .04em 0 rgba(40,200,255,.75), 0 0 30px rgba(0,0,0,.9); }
+#banner small { font-family: var(--f-vcr); font-size: .34em; letter-spacing: .2em; color: #e4dfcf; }
+.overlay h2, .overlay h3 { text-shadow: -.035em 0 rgba(255,30,70,.6), .035em 0 rgba(40,200,255,.6); }
+.overlay .cta { font-family: var(--f-vcr); font-size: clamp(16px, 2vw, 24px); }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>HE'S STILL INSIDE</h1>
+    <p>Prototype plateforme · maison en vue de côté, poursuite en 3D · borne MMI</p>
+  </header>
+
+  <div class="screen" id="screen">
+    <canvas id="gl" aria-label="Écran de jeu 3D"></canvas>
+    <canvas id="grain" width="320" height="180"></canvas>
+    <div id="vig2"></div>
+    <div id="vign"></div>
+    <div class="hud" id="hud" hidden>
+      <div class="plaque" id="hudRoom"><span class="big" id="roomName" style="color:#8fc4ff">SALLE DE BAIN</span><span class="small" id="roomInfo">PROPRETÉ 0 %</span></div>
+      <div class="plaque" id="hudScore"><span class="big" id="score">0</span><span class="small" id="combo">COMBO ×0</span></div>
+      <div id="hudLives"><span class="l"></span><span class="l"></span><span class="l"></span><span class="lbl" id="killDist" style="margin-left:.6em">TUEUR À 6 M</span></div>
+      <div id="hudBeat"><div class="dots" id="dots"><span></span><span></span><span></span><span></span></div><span class="lbl" id="bpm">75 BPM</span></div>
+      <div id="hudGauges">
+        <div class="gauge" style="display:none"><span class="lbl" style="color:var(--water)">EAU</span><div class="bar"><div class="fill" id="gWater" style="background:var(--water)"></div></div></div>
+        <div class="gauge"><span class="lbl" id="lNoise">BRUIT</span><div class="bar"><div class="fill" id="gNoise" style="background:linear-gradient(90deg,#7fd18b,#ff9a3c 60%,#ff3b3b)"></div></div></div>
+        <div class="gauge"><span class="lbl" id="lTime" style="color:#e8d9b0">TEMPS</span><div class="bar"><div class="fill" id="gTime" style="background:linear-gradient(90deg,#ff3b3b,#e8d9b0 40%)"></div></div></div>
+        <div class="gauge"><span class="lbl" id="lUlti">ULTI</span><div class="bar"><div class="fill" id="gUlti" style="background:#fff"></div></div></div>
+      </div>
+      <div id="hint"></div>
+      <div id="waterArrow"><i></i><span id="waterArrowTxt">EAU</span></div>
+      <div id="cue" hidden><span class="ring" id="cueRing"></span><span class="btn" id="cueBtn">ESP</span><span class="lbl2" id="cueLbl">MAINTENANT</span></div>
+      <div id="bigText"></div>
+      <div id="banner"></div>
+      <div id="pop"></div>
+    </div>
+    <div id="osd" class="vcr"><span id="sig"></span><span id="osdPlay">PLAY ▶</span><span id="osdTime">SP 0:00:00</span><span id="osdDate"></span></div>
+    <div id="flash"></div>
+
+    <div class="overlay" id="ovTitle">
+      <p class="sub">Prototype plateforme · la maison défile de côté · poursuite en 3D · joue avec le son</p>
+      <h2>HE'S STILL INSIDE</h2>
+      <p class="sub">Nettoie le sang… avant que le tueur ne te trouve.</p>
+      <div class="howto">
+        <span><b>◀ ▶</b> marcher (appuyé = courir) · <b>▲</b> sauter · <b>▼</b> se baisser ou glisser</span>
+        <span><b>ESPACE</b> (borne : A) frotter la tache sur le temps de la musique</span>
+        <span><b>E</b> (borne : B) pouvoir : bulle de silence (maison) · traînée savonneuse (poursuite)</span>
+      </div>
+      <button class="play" id="btnPlay" type="button">Jouer</button>
+      <p class="cta">Appuie sur Espace (borne : bouton A)</p>
+      <p class="sub" id="bestTitle"></p>
+      <p id="err" hidden>La 3D n'a pas pu se charger. Recharge la page.</p>
+    </div>
+    <div class="overlay" id="ovEnd" hidden>
+      <h3 id="endTitle">LE TUEUR T'A ATTRAPÉ</h3>
+      <div class="bigscore" id="endScore">0</div>
+      <div class="results" id="endRows"></div>
+      <button class="play" id="btnAgain" type="button">Rejouer</button>
+      <p class="cta">Espace ou bouton A</p>
+    </div>
+  </div>
+
+  <div class="pad" aria-label="Commandes tactiles">
+    <div class="grp">
+      <button type="button" data-hold="left" aria-label="Tourner à gauche">◀</button>
+      <button type="button" data-hold="up" aria-label="Avancer">▲</button>
+      <button type="button" data-hold="down" aria-label="Se baisser ou glisser">▼</button>
+      <button type="button" data-hold="right" aria-label="Tourner à droite">▶</button>
+    </div>
+    <div class="grp">
+      <button type="button" class="b" data-k="b" aria-label="Pouvoir">B</button>
+      <button type="button" class="a" data-k="a" aria-label="Frotter">A</button>
+    </div>
+  </div>
+
+  <div class="cols">
+    <section class="card">
+      <h4>Commandes (borne)</h4>
+      <dl class="keys">
+        <dt>◀ ▶</dt><dd>Marcher (garder appuyé = courir, fait du bruit)</dd>
+        <dt>▲</dt><dd>Sauter : monter sur la baignoire, le plan de travail, la table…</dd>
+        <dt>▼</dt><dd>Maintenir = se baisser (discret, passe sous la serviette et les casseroles, se cache sous la table) · en courant = glisser</dd>
+        <dt>Espace · borne A</dt><dd>Frotter sur le temps. Avec de l'eau, chaque bon frottement fait de la mousse.</dd>
+        <dt>E · borne B</dt><dd>Bulle de silence (maison) · traînée savonneuse (poursuite)</dd>
+        <dt>Poursuite</dt><dd>En 3D derrière le savon : ◀ ▶ se décaler · ▲ sauter · ▼ glisser · Espace sur une tache · <b>maintenir C / Maj · borne C</b> = se retourner</dd>
+        <dt>Borne</dt><dd>Bouton blanc (8) ou Échap = retour au menu · retour auto après 60 s sans action</dd>
+        <dt>Captures</dt><dd><b>P</b> pause (image figée façon magnétoscope) · <b>I</b> cacher l'interface · <b>V</b> filtre VHS on/off</dd>
+      </dl>
+      <p>Attention aux bouteilles, casseroles et assiettes : en te cognant, tu les fais tomber et ça fait du bruit. Baissé, tu passes sans rien renverser. Bruit au maximum = le tueur arrive. Les flaques bleues rechargent l'eau et mouillent le savon : il glisse alors plus loin. Dans la salle de bain, le tueur ne t'entend pas encore : c'est l'entraînement. Plus il nettoie, plus il se salit, jusqu'à moisir. Une manette ou un stick d'arcade USB marche aussi (boutons 1, 2, 3, 4).</p>
+    </section>
+    <section class="card">
+      <h4>Ce que les créas testent</h4>
+      <ul>
+        <li>On sent le temps sans notes qui défilent (tache, anneau, lumière) ?</li>
+        <li>La musique qui s'enrichit avec le combo donne envie de bien jouer ?</li>
+        <li>Le couinement à contretemps et la jauge de bruit font peur ?</li>
+        <li>L'eau et les pouvoirs : utiles, compréhensibles ?</li>
+        <li>Se baisser, sauter, glisser : naturels avec un seul joystick ?</li>
+        <li>La poursuite : on lit les obstacles et la bonne porte à temps ?</li>
+        <li>3 à 4 minutes : la durée et la montée en tension sont bonnes ?</li>
+      </ul>
+    </section>
+    <section class="card">
+      <h4>Réglages du prototype</h4>
+      <form class="settings" id="settings" onsubmit="return false">
+        <label for="sSpeed">Tempo <output id="oSpeed"></output><input id="sSpeed" type="range" min="0.8" max="1.3" step="0.05"></label>
+        <label for="sWindow">Tolérance de timing <output id="oWindow"></output><input id="sWindow" type="range" min="70" max="220" step="5"></label>
+        <label for="sNoise">Vitesse de la jauge de bruit <output id="oNoise"></output><input id="sNoise" type="range" min="0.3" max="2" step="0.1"></label>
+        <label for="sOffset">Décalage audio <output id="oOffset"></output><input id="sOffset" type="range" min="-150" max="150" step="5"></label>
+        <label for="sVhs">Intensité VHS <output id="oVhs"></output><input id="sVhs" type="range" min="0" max="100" step="5"></label>
+        <label for="sPhase">Commencer à <output></output>
+          <select id="sPhase"><option value="1">Phase 1 · salle de bain</option><option value="2">Phase 2 · cuisine</option><option value="3">Phase 3 · poursuite</option></select>
+        </label>
+        <div class="row">
+          <span class="chk"><input id="sGod" type="checkbox"><label for="sGod" style="display:inline">Invincible (pour tester)</label></span>
+          <button type="button" id="sReset">Valeurs par défaut</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+const $ = (id) => document.getElementById(id);
+if (!window.THREE) { $("err").hidden = false; $("btnPlay").disabled = true; return; }
+const T = window.THREE;
+
+// ---------------- réglages ----------------
+const DEF = { speed: 1, window: 175, noise: 1, offset: 0, phase: 1, god: false, vhsAmt: 40 };
+let S = Object.assign({}, DEF);
+try { const r = localStorage.getItem("hsi-settings"); if (r) Object.assign(S, JSON.parse(r)); } catch (e) {}
+const saveS = () => { try { localStorage.setItem("hsi-settings", JSON.stringify(S)); } catch (e) {} };
+let best = 0; try { best = +localStorage.getItem("savon3d-best") || 0; } catch (e) {}
+const F = [["sSpeed", "oSpeed", "speed", (v) => "×" + (+v).toFixed(2)], ["sWindow", "oWindow", "window", (v) => "±" + v + " ms"],
+  ["sNoise", "oNoise", "noise", (v) => "×" + (+v).toFixed(1)], ["sOffset", "oOffset", "offset", (v) => (v > 0 ? "+" : "") + v + " ms"], ["sVhs", "oVhs", "vhsAmt", (v) => v + " %"]];
+function syncForm() { for (const [i, o, k, f] of F) { $(i).value = S[k]; $(o).textContent = f(S[k]); } $("sPhase").value = S.phase; $("sGod").checked = !!S.god; }
+for (const [i, o, k, f] of F) $(i).addEventListener("input", (e) => { S[k] = +e.target.value; $(o).textContent = f(S[k]); saveS(); });
+$("sPhase").addEventListener("change", (e) => { S.phase = +e.target.value; saveS(); });
+$("sGod").addEventListener("change", (e) => { S.god = e.target.checked; saveS(); });
+$("sReset").addEventListener("click", () => { S = Object.assign({}, DEF); saveS(); syncForm(); });
+syncForm();
+const showBest = () => { $("bestTitle").textContent = best ? "Meilleur score : " + best.toLocaleString("fr-FR") : ""; };
+showBest();
+
+// ---------------- audio ----------------
+let ac = null, master, music, sfxBus, nbuf;
+function initAudio() {
+  if (ac) return;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  master = ac.createGain(); master.gain.value = 0.85; master.connect(ac.destination);
+  music = ac.createGain(); music.connect(master);
+  sfxBus = ac.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(master);
+  nbuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+  const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+}
+function env(g, t, a, p, d) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function osc(t, f, dur, type, vol, dest, f2, a = 0.005) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur); env(g, t, a, vol, dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t + a + dur + .05); }
+function noise(t, dur, type, freq, vol, dest, q = 1, f2) { const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nbuf; fl.type = type; fl.frequency.setValueAtTime(freq, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur); fl.Q.value = q; env(g, t, .003, vol, dur); s.connect(fl); fl.connect(g); g.connect(dest); s.start(t, Math.random() * .5); s.stop(t + dur + .05); }
+function kick(t, vol, dest, f0 = 120, f1 = 40) { osc(t, f0, .3, "sine", vol, dest, f1, .003); }
+function pad(t, freqs, dur, vol, cut) { for (const f of freqs) { const o = ac.createOscillator(), lp = ac.createBiquadFilter(), g = ac.createGain(); o.type = "sawtooth"; o.frequency.value = f; o.detune.value = (Math.random() - .5) * 14; lp.type = "lowpass"; lp.frequency.value = cut; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * .3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(lp); lp.connect(g); g.connect(music); o.start(t); o.stop(t + dur + .1); } }
+const N = (n) => 440 * Math.pow(2, (n - 69) / 12);
+// trois musiques : même base (la mineur), tempo et densité différents
+const SONGS = {
+  1: { bpm: 84, chords: [[45, 48, 52], [41, 45, 48], [45, 48, 52], [40, 44, 47]], box: [81, 84, 76, 79, 81, 76, 72, 74], bass: [33, 33, 29, 28] },
+  2: { bpm: 110, chords: [[45, 48, 52], [46, 50, 53], [45, 48, 52], [44, 47, 51]], box: [81, 80, 76, 77, 81, 82, 76, 75], bass: [33, 34, 33, 32] },
+  3: { bpm: 140, chords: [[45, 52, 57], [41, 48, 53], [43, 50, 55], [40, 47, 52]], box: [81, 84, 88, 86, 84, 81, 79, 76], bass: [33, 29, 31, 28] },
+};
+function scheduleBeat(ph, i, t, spb, layers) {
+  const sg = SONGS[ph], pos = i % 4, bar = Math.floor(i / 4) % 4;
+  if (pos === 0) pad(t, sg.chords[bar].map(N), spb * 4.2, ph === 3 ? .018 : .022, ph === 1 ? 500 : 800);
+  // pulsation de base (comme un cœur en phase 1)
+  if (ph === 1) { if (pos === 0 || pos === 2) { kick(t, .55, music, 90, 38); kick(t + spb * .22, .25, music, 80, 36); } }
+  else kick(t, ph === 3 ? .8 : .6, music);
+  if (ph === 3) kick(t + spb / 2, .35, music);
+  if (layers >= 1) osc(t, N(sg.box[i % 8]), spb * 1.6, "triangle", ph === 1 ? .05 : .04, music);
+  if (layers >= 2) { const o = ac.createOscillator(), lp = ac.createBiquadFilter(), g = ac.createGain(); o.type = "sawtooth"; o.frequency.value = N(sg.bass[bar]); lp.type = "lowpass"; lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(150, t + spb); env(g, t, .01, .17, spb * .9); o.connect(lp); lp.connect(g); g.connect(music); o.start(t); o.stop(t + spb + .1); }
+  if (layers >= 3) { noise(t + spb / 2, .04, "highpass", 7000, .1, music); if (pos === 1 || pos === 3) { noise(t, .15, "highpass", 1500, .3, music); osc(t, 190, .08, "triangle", .15, music); } if (ph >= 2) noise(t + spb / 4, .03, "highpass", 8500, .05, music); }
+  // ambiance horreur : gouttes, grincements
+  if (ph !== 3 && layers < 3) osc(t, pos === 0 ? 1760 : 1320, .035, "square", ph === 1 ? .045 : .03, music);
+  if (ph === 1 && i % 8 === 5) osc(t + spb * .4, 1800, .08, "sine", .05, music, 900);
+  if (ph === 2 && i % 16 === 11) osc(t, 210, spb * 2, "sawtooth", .02, music, 170);
+}
+const sfx = {
+  scrub(perfect) { const t = ac.currentTime; noise(t, .09, "bandpass", 2600, .45, sfxBus, 2); if (perfect) { osc(t, 1046, .1, "sine", .1, sfxBus, 1568); osc(t + .05, 1568, .08, "sine", .06, sfxBus); } },
+  squeak() { const t = ac.currentTime; const o = ac.createOscillator(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain(); o.type = "square"; o.frequency.setValueAtTime(1100, t); o.frequency.linearRampToValueAtTime(1700, t + .25); lfo.frequency.value = 38; lg.gain.value = 120; lfo.connect(lg); lg.connect(o.frequency); env(g, t, .01, .09, .28); o.connect(g); g.connect(sfxBus); o.start(t); lfo.start(t); o.stop(t + .35); lfo.stop(t + .35); },
+  clean() { const t = ac.currentTime; [784, 988, 1175, 1568].forEach((f, k) => osc(t + k * .05, f, .18, "sine", .08, sfxBus)); noise(t, .5, "highpass", 5000, .25, sfxBus); },
+  drip() { const t = ac.currentTime; osc(t, 900 + Math.random() * 600, .06, "sine", .07, sfxBus, 500); },
+  foam() { const t = ac.currentTime; noise(t, .6, "bandpass", 400, .5, sfxBus, 3, 5000); for (let k = 0; k < 6; k++) osc(t + .05 * k, 1200 + k * 220, .08, "sine", .05, sfxBus); },
+  bubble() { const t = ac.currentTime; osc(t, 300, .5, "sine", .15, sfxBus, 900); },
+  static() { const t = ac.currentTime; noise(t, .5, "highpass", 2500, .32, sfxBus); noise(t, .35, "bandpass", 900, .25, sfxBus, 4); osc(t, 60, .5, "square", .05, sfxBus); osc(t + .05, 1900, .12, "sine", .03, sfxBus, 1200); },
+  dry() { const t = ac.currentTime; noise(t, .18, "bandpass", 3200, .3, sfxBus, 6); osc(t, 1500, .12, "square", .04, sfxBus, 900); },
+  glug() { const t = ac.currentTime; for (let k = 0; k < 4; k++) { osc(t + k * .09, 300 + k * 90, .12, "sine", .12, sfxBus, 650 + k * 120); } noise(t, .5, "lowpass", 900, .3, sfxBus); },
+  full() { const t = ac.currentTime; [784, 1046, 1318].forEach((f, k) => osc(t + k * .07, f, .25, "triangle", .08, sfxBus)); },
+  empty() { const t = ac.currentTime; osc(t, 220, .15, "square", .05, sfxBus, 160); },
+  breath() { const t = ac.currentTime; const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = nbuf; fl.type = "bandpass"; fl.frequency.value = 420; fl.Q.value = 1.2; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.35, t + .7); g.gain.exponentialRampToValueAtTime(.0001, t + 1.5); s.connect(fl); fl.connect(g); g.connect(sfxBus); s.start(t); s.stop(t + 1.6); },
+  slam() { const t = ac.currentTime; kick(t, 1, sfxBus, 140, 30); noise(t, .5, "lowpass", 1500, .8, sfxBus); },
+  crash() { const t = ac.currentTime; kick(t, .8, sfxBus, 160, 50); noise(t, .45, "highpass", 2500, .55, sfxBus); for (let k = 0; k < 4; k++) osc(t + k * .04, 1800 + Math.random() * 2600, .25, "triangle", .05, sfxBus); },
+  knock() { const t = ac.currentTime; kick(t, .9, sfxBus, 120, 60); noise(t, .12, "bandpass", 900, .5, sfxBus, 2); },
+  stepFar() { const t = ac.currentTime; kick(t, .55, sfxBus, 70, 30); noise(t, .25, "lowpass", 220, .35, sfxBus); },
+  sting() { const t = ac.currentTime; for (const f of [880, 932, 1244, 1318]) osc(t, f, .9, "sawtooth", .06, sfxBus, f * .97); noise(t, .5, "highpass", 3000, .5, sfxBus); kick(t, 1, sfxBus, 90, 30); },
+  radio(n) { const t = ac.currentTime; osc(t, [523, 659, 587, 494][n % 4] * .5, .22, "square", .045, sfxBus); noise(t, .2, "bandpass", 2500, .12, sfxBus, 3); },
+  water() { const t = ac.currentTime; noise(t, 1.8, "lowpass", 1200, .35, sfxBus); },
+  click() { const t = ac.currentTime; osc(t, 180, .05, "square", .08, sfxBus); },
+  step() { const t = ac.currentTime; kick(t, .7, sfxBus, 85, 32); noise(t, .2, "lowpass", 350, .45, sfxBus); },
+  door() { const t = ac.currentTime; noise(t, 1.1, "bandpass", 500, .25, sfxBus, .7); osc(t, 240, 1, "sawtooth", .04, sfxBus, 120); },
+  scream() { const t = ac.currentTime; for (const f of [311, 330, 349, 466]) osc(t, f, 1.3, "sawtooth", .07, sfxBus, f * .55); noise(t, 1, "bandpass", 1200, .5, sfxBus, .8, 300); kick(t, 1, sfxBus, 160, 30); },
+  hit() { const t = ac.currentTime; kick(t, 1, sfxBus, 200, 45); noise(t, .3, "lowpass", 900, .6, sfxBus); },
+  jump() { const t = ac.currentTime; noise(t, .1, "highpass", 3000, .1, sfxBus); },
+  slide() { const t = ac.currentTime; noise(t, .4, "bandpass", 1800, .25, sfxBus, 1.5, 600); },
+  ulti() { const t = ac.currentTime; noise(t, 1.4, "bandpass", 200, .7, sfxBus, 1, 6000); [523, 659, 784, 1046, 1318].forEach((f, k) => osc(t + k * .06, f, .5, "triangle", .1, sfxBus)); },
+  win() { const t = ac.currentTime; [523, 659, 784, 1046].forEach((f, k) => osc(t + k * .12, f, .45, "triangle", .12, sfxBus)); },
+  caught() { const t = ac.currentTime; noise(t, 1.4, "lowpass", 1200, .7, sfxBus); for (const f of [98, 104, 147]) osc(t, f, 1.6, "sawtooth", .1, sfxBus, f * .5); },
+};
+
+// ---------------- rendu ----------------
+const cv = $("gl");
+const R = new T.WebGLRenderer({ canvas: cv, antialias: true });
+R.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+const scene = new T.Scene();
+scene.background = new T.Color(0x000000);
+scene.fog = new T.FogExp2(0x0a1214, 0.035);
+scene.add(new T.HemisphereLight(0x9fb4c0, 0x2a2018, 0.5));
+const cam = new T.PerspectiveCamera(62, 16 / 9, 0.1, 200);
+function resize() { const r = cv.getBoundingClientRect(); R.setSize(Math.max(1, r.width), Math.max(1, r.height), false); cam.aspect = r.width / Math.max(1, r.height); cam.updateProjectionMatrix(); }
+window.addEventListener("resize", resize); resize();
+const amb = new T.AmbientLight(0x6a7c80, .7); scene.add(amb);
+const soapLight = new T.PointLight(0xffe2b8, 2.2, 22, 1.1); scene.add(soapLight);
+const killLight = new T.PointLight(0xff2020, 0, 9, 2); scene.add(killLight);
+// ---------------- rendu VHS : la scène est rendue en basse définition, puis passée dans un filtre cassette ----------------
+const VHS = { on: S.vhs !== false, glitch: 0, rt: null, scale: .8 };
+const vhsScene = new T.Scene(), vhsCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const vhsMat = new T.ShaderMaterial({
+  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, res: { value: new T.Vector2(1920, 1080) }, glitch: { value: 0 }, paused: { value: 0 }, amt: { value: .4 }, roll: { value: 0 }, snow: { value: 0 } },
+  vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }",
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float time, glitch, paused, amt, roll, snow; uniform vec2 res; varying vec2 vUv;
+    float rnd(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    vec3 tap(vec2 u){ return texture2D(tDiffuse, clamp(u, vec2(.001), vec2(.999))).rgb; }
+    void main(){
+      vec2 uv = vUv; vec2 c = uv - .5; float r2 = dot(c, c);
+      uv = .5 + c * (1. + .05 * amt * r2);                                   // écran légèrement bombé
+      float seam = 1.;
+      if (roll > 0.) { float ry = uv.y + roll; float f = fract(ry); seam = smoothstep(0., .025, f) * smoothstep(1., .975, f); uv.y = f; }   // l'image décroche et défile
+      float line = floor(uv.y * 270.);
+      float j = (rnd(vec2(line, floor(time * 24.))) - .5) * .0016 * amt;
+      float gate = step(.93, fract(time * .03 + .3));                        // la bande de tracking ne passe que de temps en temps
+      float bandK = max(gate * amt, glitch);
+      float by = fract(.15 - time * .09);
+      float band = smoothstep(.035, 0., abs(uv.y - by)) * bandK;
+      j += band * (rnd(vec2(line, time)) - .5) * .02;
+      float bot = smoothstep(.035, 0., uv.y) * (.4 + amt);
+      j += bot * (.01 + .008 * sin(uv.y * 300. + time * 50.));
+      float gl = glitch * step(.55 - glitch * .35, rnd(vec2(floor(uv.y * 30.), floor(time * 14.))));
+      j += gl * (rnd(vec2(line * .3, floor(time * 30.))) - .5) * .07;
+      if (paused > .5) { float pb = step(.985, rnd(vec2(floor(uv.y * 90.), floor(time * 8.)))); j += pb * .02; }
+      uv.x += j;
+      float ca = .0025 * amt + glitch * .007 + band * .004;
+      vec3 col;
+      col.r = tap(uv + vec2(ca, 0.)).r; col.g = tap(uv).g; col.b = tap(uv - vec2(ca * 1.4, 0.)).b;
+      vec3 sm = (tap(uv + vec2(.003, 0.)) + tap(uv - vec2(.002, 0.)) + tap(uv + vec2(.006, 0.))) / 3.;
+      float Y = dot(col, vec3(.299, .587, .114));
+      vec3 chroma = mix(col - Y, sm - dot(sm, vec3(.299, .587, .114)), .4 + .5 * amt);   // la couleur bave un peu
+      col = vec3(Y) + chroma * (1. - .3 * amt);
+      col = col * mix(vec3(1.), vec3(1.04, 1.0, .91), amt) + vec3(.03, .035, .045) * amt;
+      col *= 1. - .14 * amt + .14 * amt * sin(gl_FragCoord.y * 1.9);          // lignes de balayage
+      col += (rnd(uv * res + fract(time) * 91.) - .5) * (.025 + .07 * amt);   // neige
+      col += band * rnd(vec2(time * 3., uv.y * 700. + uv.x * 3.)) * .22;
+      col += bot * rnd(vec2(time, uv.x * 400.)) * .2;
+      col = mix(col, col * vec3(1.15, .8, .85), glitch * .25);
+      col *= 1. - r2 * (.55 + .7 * amt);
+      col *= seam;
+      if (snow > 0.) { float n = rnd(floor(vUv * res / 2.) + floor(time * 30.) * 7.); vec3 sn = vec3(n) * .85 + vec3(.0, .02, .08); col = mix(col, sn, snow); }
+      if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1.) col = vec3(0.);
+      gl_FragColor = vec4(col, 1.);
+    }`,
+  depthTest: false, depthWrite: false,
+});
+vhsScene.add(new T.Mesh(new T.PlaneGeometry(2, 2), vhsMat));
+function present(sc, ca) {
+  if (!VHS.on) { camGlitchState(); R.setRenderTarget(null); R.render(sc, ca); return; }
+  const sz = R.getDrawingBufferSize(new T.Vector2());
+  const w = Math.max(480, Math.round(sz.x * VHS.scale)), h = Math.max(270, Math.round(sz.y * VHS.scale));
+  if (!VHS.rt || VHS.rt.width !== w || VHS.rt.height !== h) { if (VHS.rt) VHS.rt.dispose(); VHS.rt = new T.WebGLRenderTarget(w, h, { minFilter: T.LinearFilter, magFilter: T.LinearFilter }); }
+  const cg = camGlitchState();
+  if (!cg.freeze) { R.setRenderTarget(VHS.rt); R.render(sc, ca); R.setRenderTarget(null); }
+  vhsMat.uniforms.tDiffuse.value = VHS.rt.texture; vhsMat.uniforms.time.value = performance.now() / 1000; vhsMat.uniforms.res.value.set(sz.x, sz.y);
+  const amt = (S.vhsAmt == null ? 40 : S.vhsAmt) / 100;
+  vhsMat.uniforms.glitch.value = Math.max(VHS.glitch, cg.on ? 1 : 0); vhsMat.uniforms.paused.value = PAUSED ? 1 : 0;
+  vhsMat.uniforms.amt.value = amt; vhsMat.uniforms.roll.value = cg.roll; vhsMat.uniforms.snow.value = cg.snow;
+  R.render(vhsScene, vhsCam);
+}
+let PAUSED = false;
+// bugs de caméra : quand le tueur surgit, la cassette accroche (image figée, image qui décroche, neige)
+const CG = { seq: null, t0: 0, last: -1 };
+const CG_SEQS = [
+  [["snow", .06], ["freeze", .14]],
+  [["freeze", .12], ["roll", .18]],
+  [["roll", .16], ["snow", .05]],
+];
+function camGlitch() {
+  const nowS = performance.now() / 1000; if (nowS - (CG.lastAt || -99) < 10) return; CG.lastAt = nowS;
+  let i; do i = Math.floor(Math.random() * CG_SEQS.length); while (i === CG.last); CG.last = i;
+  CG.seq = CG_SEQS[i]; CG.t0 = performance.now() / 1000;
+  if (ac) sfx.static();
+  rumble(.5, 160);
+}
+function camGlitchState() {
+  const out = { on: false, freeze: false, roll: 0, snow: 0 }, el = $("sig");
+  if (!CG.seq || PAUSED) { if (el && el.textContent) el.textContent = ""; return out; }
+  let tt = performance.now() / 1000 - CG.t0, step = null, p = 0;
+  for (const [k, d] of CG.seq) { if (tt < d) { step = k; p = tt / d; break; } tt -= d; }
+  if (!step) { CG.seq = null; if (el) el.textContent = ""; return out; }
+  out.on = true;
+  if (step === "freeze") out.freeze = true;
+  if (step === "roll") out.roll = .08 + p * 1.25;
+  if (step === "snow") out.snow = .9;
+  const label = step === "snow" ? (CG.last % 2 ? "NO SIGNAL" : "▶▶ TRACKING") : step === "roll" ? "V-HOLD" : "";
+  if (el && el.textContent !== label) el.textContent = label;
+  return out;
+}
+// halo et poussière sous les ampoules
+const haloTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.25, "rgba(255,255,255,.35)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
+const coneTex = (() => { const c = document.createElement("canvas"); c.width = 64; c.height = 128; const g = c.getContext("2d"); const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, "rgba(255,255,255,.9)"); gr.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = gr; g.fillRect(0, 0, 64, 128); return new T.CanvasTexture(c); })();
+const DUST = [];
+const DRYC = new T.Color(0xa89488);
+
+function tex(draw, size = 256) { const c = document.createElement("canvas"); c.width = c.height = size; draw(c.getContext("2d"), size); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t; }
+const tile = (a, b, rep) => { const t = tex((g, s) => { g.fillStyle = a; g.fillRect(0, 0, s, s); g.strokeStyle = b; g.lineWidth = 6; for (let k = 0; k <= 2; k++) { g.beginPath(); g.moveTo(k * s / 2, 0); g.lineTo(k * s / 2, s); g.moveTo(0, k * s / 2); g.lineTo(s, k * s / 2); g.stroke(); } }); t.repeat.set(rep[0], rep[1]); return t; };
+const splatTex = (col) => tex((g, s) => { g.fillStyle = col; const c = s / 2; g.beginPath(); g.ellipse(c, c, s * .3, s * .26, 0, 0, Math.PI * 2); g.fill(); for (let k = 0; k < 14; k++) { const a = Math.random() * Math.PI * 2, r = s * (.22 + Math.random() * .2), rr = s * (.03 + Math.random() * .07); g.beginPath(); g.arc(c + Math.cos(a) * r, c + Math.sin(a) * r, rr, 0, Math.PI * 2); g.fill(); } });
+
+const world = new T.Group(); scene.add(world);
+function clearWorld() { while (world.children.length) { const o = world.children.pop(); o.parent = null; o.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); } }
+const M = (color, extra) => new T.MeshStandardMaterial(Object.assign({ color, roughness: .85, metalness: 0 }, extra || {}));
+function box(x1, z1, x2, z2, y0, h, mat, collide = true) {
+  const w = Math.abs(x2 - x1), d = Math.abs(z2 - z1);
+  const m = new T.Mesh(new T.BoxGeometry(w, h, d), mat); m.position.set((x1 + x2) / 2, y0 + h / 2, (z1 + z2) / 2); world.add(m);
+  if (collide) G.cols.push({ minX: Math.min(x1, x2), maxX: Math.max(x1, x2), minZ: Math.min(z1, z2), maxZ: Math.max(z1, z2), on: true, mesh: m });
+  return m;
+}
+function flagLast(props) { Object.assign(G.cols[G.cols.length - 1], props); }
+function decal(x, y, z, ry, size, col) { const m = new T.Mesh(new T.PlaneGeometry(size, size * 1.3), new T.MeshStandardMaterial({ map: splatTex(col), transparent: true, depthWrite: false, roughness: 1 })); m.position.set(x, y, z); m.rotation.y = ry; world.add(m); }
+
+// ---------------- état ----------------
+let G = null, state = "title";
+const keys = { up: false, down: false, left: false, right: false, look: false };
+let killer = null, soap = null, ring = null, bubbleMesh = null;
+const parts = [];
+
+function makeSoap() {
+  const g = new T.Group();
+  const body = new T.Mesh(new T.SphereGeometry(1, 32, 20), new T.MeshStandardMaterial({ color: 0xf29ab4, roughness: .35, metalness: 0, emissive: 0x2a0812 }));
+  body.scale.set(.7, .36, .5); body.position.y = .36; g.add(body);
+  const shine = new T.Mesh(new T.SphereGeometry(1, 20, 12), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .25 }));
+  shine.scale.set(.42, .08, .26); shine.position.set(0, .66, -.05); g.add(shine);
+  g.userData.body = body; g.userData.spots = []; g.userData.shine = shine; g.userData.base = new T.Color(0xf29ab4); g.userData.baseR = .35;
+  const crackMat = new T.MeshBasicMaterial({ color: 0x3a2024 }); g.userData.cracks = [];
+  for (let i = 0; i < 7; i++) { const cr = new T.Mesh(new T.BoxGeometry(.18 + Math.random() * .22, .012, .018), crackMat); const x = (Math.random() - .5) * .7, z = (Math.random() - .5) * .45, k = Math.max(.1, 1 - (x / .7) ** 2 - (z / .5) ** 2); cr.position.set(x, .36 + .36 * Math.sqrt(k), z); cr.rotation.y = Math.random() * 3; cr.visible = false; g.add(cr); g.userData.cracks.push(cr); }
+  const spotMat = new T.MeshStandardMaterial({ color: 0x34401c, roughness: 1 });
+  for (let i = 0; i < 14; i++) {
+    const x = (Math.random() - .5) * 1.0, z = (Math.random() - .5) * .6, k = 1 - (x / .7) ** 2 - (z / .5) ** 2; if (k < .15) { i--; continue; }
+    const sp = new T.Mesh(new T.SphereGeometry(.05 + Math.random() * .07, 10, 8), spotMat);
+    sp.position.set(x, .36 + .36 * Math.sqrt(k) - .01, z); sp.scale.y = .35; sp.visible = false; g.add(sp); g.userData.spots.push(sp);
+  }
+  return g;
+}
+function makeKiller() {
+  const g = new T.Group(), mat = new T.MeshStandardMaterial({ color: 0x030303, roughness: 1 });
+  const body = new T.Mesh(new T.CylinderGeometry(.34, .5, 2.9, 12), mat); body.position.y = 1.45; body.rotation.x = .08; g.add(body);
+  const sh = new T.Mesh(new T.SphereGeometry(.5, 16, 10), mat); sh.scale.set(1.35, .55, .8); sh.position.set(0, 2.85, .05); g.add(sh);
+  const neck = new T.Mesh(new T.CylinderGeometry(.11, .14, .35, 8), mat); neck.position.set(0, 3.15, -.05); g.add(neck);
+  const head = new T.Mesh(new T.SphereGeometry(.34, 16, 12), mat); head.scale.set(.9, 1.15, .95); head.position.set(0, 3.5, -.12); g.add(head);
+  for (const s of [-1, 1]) {
+    const arm = new T.Mesh(new T.CylinderGeometry(.09, .06, 2.5, 8), mat); arm.position.set(s * .66, 1.75, -.12); arm.rotation.z = s * .1; arm.rotation.x = -.12; g.add(arm);
+    const hand = new T.Mesh(new T.SphereGeometry(.13, 10, 8), mat); hand.scale.set(.8, 1.5, .8); hand.position.set(s * .78, .5, -.28); g.add(hand);
+    const eye = new T.Mesh(new T.SphereGeometry(.06, 10, 8), new T.MeshBasicMaterial({ color: 0xeef0ff })); eye.position.set(s * .12, 3.55, -.42); eye.scale.set(1.4, .6, .5); g.add(eye);
+  }
+  g.scale.setScalar(1.1);
+  return g;
+}
+
+// ---------------- décors peints (2D) ----------------
+// Tout ce qui est décor est une image 2D peinte à la main (en code) : murs, sols, meubles découpés, cadres.
+// Seuls le savon, le tueur et les objets qui tombent restent en 3D.
+const RNG = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+function cnv(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+function texOf(c, repX = 1, repY = 1) { const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(repX, repY); t.anisotropy = 4; return t; }
+function grime(g, w, h, n, col, amin, amax, rmin, rmax, rnd) {
+  for (let i = 0; i < n; i++) {
+    const x = rnd() * w, y = rnd() * h, r = rmin + rnd() * (rmax - rmin);
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    const a = amin + rnd() * (amax - amin);
+    gr.addColorStop(0, col.replace("A", a.toFixed(3))); gr.addColorStop(1, col.replace("A", "0"));
+    g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, r, r * (.5 + rnd()), rnd() * 3, 0, Math.PI * 2); g.fill();
+  }
+}
+function drips(g, w, y0, n, col, rnd, maxLen) {
+  g.fillStyle = col;
+  for (let i = 0; i < n; i++) { const x = rnd() * w, len = 20 + rnd() * maxLen, wd = 1 + rnd() * 3; g.globalAlpha = .25 + rnd() * .35; g.fillRect(x, y0 + rnd() * 30, wd, len); g.beginPath(); g.arc(x + wd / 2, y0 + len, wd * 1.1, 0, Math.PI * 2); g.fill(); }
+  g.globalAlpha = 1;
+}
+function cracks(g, w, h, n, rnd) {
+  g.strokeStyle = "rgba(10,12,12,.55)"; g.lineWidth = 1.2;
+  for (let i = 0; i < n; i++) { let x = rnd() * w, y = rnd() * h * .6; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 8; k++) { x += (rnd() - .5) * 28; y += 6 + rnd() * 16; g.lineTo(x, y); } g.stroke(); }
+}
+// mur : 4 m de large × 4 m de haut. Plinthe, lambris en bas, plâtre taché en haut.
+function paintWall(o) {
+  const rnd = RNG(o.seed || 7), W = 512, H = 512, c = cnv(W, H), g = c.getContext("2d");
+  const m = H / 4; // pixels par mètre
+  g.fillStyle = o.plaster; g.fillRect(0, 0, W, H);
+  grime(g, W, H, 70, o.stainCol || "rgba(20,26,24,A)", .05, .28, 20, 120, rnd);
+  grime(g, W, H, 30, "rgba(255,255,240,A)", .02, .07, 30, 90, rnd);
+  cracks(g, W, H, 6, rnd);
+  drips(g, W, 0, 18, o.dripCol || "#1d2422", rnd, 120);
+  if (o.wains) {
+    const top = H - 1.3 * m, base = H - .15 * m;
+    g.fillStyle = o.wains; g.fillRect(0, top, W, base - top);
+    for (let x = 0; x < W; x += 22) { g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(x, top, 2, base - top); g.fillStyle = "rgba(255,255,255,.06)"; g.fillRect(x + 2, top, 2, base - top); }
+    g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(0, top - 6, W, 4); g.fillStyle = o.rail || "#a9b5ad"; g.fillRect(0, top - 12, W, 7);
+    grime(g, W, base - top, 40, "rgba(15,18,16,A)", .1, .35, 10, 60, rnd);
+  }
+  g.fillStyle = o.board || "#151a18"; g.fillRect(0, H - .15 * m, W, .15 * m);
+  const sh = g.createLinearGradient(0, 0, 0, H * .35); sh.addColorStop(0, "rgba(0,0,0,.55)"); sh.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = sh; g.fillRect(0, 0, W, H * .35);
+  if (o.blood) grime(g, W, H * .7, o.blood, "rgba(110,10,18,A)", .3, .7, 6, 26, rnd);
+  return c;
+}
+function paintFloor(o) {
+  const rnd = RNG(o.seed || 3), W = 512, H = 512, c = cnv(W, H), g = c.getContext("2d");
+  g.fillStyle = o.base; g.fillRect(0, 0, W, H);
+  if (o.kind === "wood") {
+    for (let y = 0; y < H; y += 32) { const l = rnd() * 30 - 15; g.fillStyle = `rgba(${l > 0 ? 255 : 0},${l > 0 ? 255 : 0},${l > 0 ? 255 : 0},${Math.abs(l) / 300})`; g.fillRect(0, y, W, 32); g.fillStyle = "rgba(0,0,0,.6)"; g.fillRect(0, y, W, 2);
+      for (let k = 0; k < 3; k++) { const x = rnd() * W; g.fillRect(x, y, 2, 32); }
+      g.strokeStyle = "rgba(0,0,0,.18)"; g.lineWidth = 1; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(0, y + 6 + rnd() * 22); g.bezierCurveTo(W * .3, y + rnd() * 32, W * .6, y + rnd() * 32, W, y + 6 + rnd() * 22); g.stroke(); } }
+  } else {
+    const n = o.tiles || 8, s = W / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const alt = o.checker && (i + j) % 2; g.fillStyle = alt ? o.alt : `rgba(255,255,255,${rnd() * .05})`; g.fillRect(i * s, j * s, s, s); }
+    g.fillStyle = o.grout || "rgba(0,0,0,.5)"; for (let k = 0; k <= n; k++) { g.fillRect(k * s - 1.5, 0, 3, H); g.fillRect(0, k * s - 1.5, W, 3); }
+  }
+  grime(g, W, H, 60, "rgba(10,10,8,A)", .08, .35, 20, 110, rnd);
+  if (o.blood) grime(g, W, H, o.blood, "rgba(90,8,14,A)", .2, .5, 8, 30, rnd);
+  return c;
+}
+function paintCeiling(base) { const rnd = RNG(11), c = cnv(256, 256), g = c.getContext("2d"); g.fillStyle = base; g.fillRect(0, 0, 256, 256); grime(g, 256, 256, 30, "rgba(0,0,0,A)", .1, .4, 10, 70, rnd); return c; }
+
+// meubles et objets de décor découpés : un dessin sur fond transparent
+function cut(type) {
+  const rnd = RNG(type.length * 97 + 5);
+  const S = { chair: [.95, 1.7], table: [3.3, 1.0], roundTable: [1.5, 1.15], bathtub: [5.2, 1.05], sink: [1.5, 1.35], mirror: [1.2, 1.5], toilet: [1.2, .95],
+    counter: [2, 1.08], fridge: [2.3, 3.2], cabinet: [2, .9], frame: [.8, 1.05], frame2: [1.1, .8], door: [2.6, 2.9], face: [1.2, 1.5], shelf: [1.6, 1.2] }[type];
+  const ppm = 160, W = Math.round(S[0] * ppm), H = Math.round(S[1] * ppm), c = cnv(W, H), g = c.getContext("2d");
+  const wood = (x, y, w, h, col = "#2b1d13") => { const gr = g.createLinearGradient(x, y, x, y + h); gr.addColorStop(0, "#4c3626"); gr.addColorStop(1, col); g.fillStyle = gr; g.fillRect(x, y, w, h); g.fillStyle = "rgba(255,230,190,.12)"; g.fillRect(x, y, w, Math.max(2, h * .06)); };
+  const enamel = (path, top = "#d9ddd6", bot = "#7e8781") => { const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, top); gr.addColorStop(1, bot); g.fillStyle = gr; path(); g.fill(); g.strokeStyle = "rgba(20,24,22,.8)"; g.lineWidth = 3; path(); g.stroke(); };
+  if (type === "chair") {
+    wood(W * .12, H * .05, W * .1, H * .95); wood(W * .78, H * .05, W * .1, H * .95);
+    for (let k = 0; k < 3; k++) wood(W * .12, H * (.1 + k * .14), W * .76, H * .05);
+    wood(W * .05, H * .55, W * .9, H * .08); wood(W * .1, H * .63, W * .08, H * .37); wood(W * .82, H * .63, W * .08, H * .37);
+  }
+  if (type === "table") { wood(0, 0, W, H * .14); wood(W * .05, H * .14, W * .9, H * .1, "#20150e"); for (const x of [.06, .9]) wood(W * x, H * .2, W * .04, H * .8); }
+  if (type === "roundTable") {
+    const gr = g.createLinearGradient(0, 0, 0, H * .2); gr.addColorStop(0, "#e9e4d8"); gr.addColorStop(1, "#8a8478"); g.fillStyle = gr; g.beginPath(); g.ellipse(W / 2, H * .1, W / 2, H * .08, 0, 0, Math.PI * 2); g.fill();
+    wood(W * .45, H * .18, W * .1, H * .6); g.fillStyle = "#1e1510"; g.beginPath(); g.moveTo(W * .2, H); g.lineTo(W * .5, H * .74); g.lineTo(W * .8, H); g.closePath(); g.fill();
+  }
+  if (type === "bathtub") {
+    enamel(() => { g.beginPath(); g.moveTo(W * .02, H * .12); g.lineTo(W * .98, H * .12); g.quadraticCurveTo(W * .97, H * .82, W * .86, H * .84); g.lineTo(W * .14, H * .84); g.quadraticCurveTo(W * .03, H * .82, W * .02, H * .12); g.closePath(); });
+    g.fillStyle = "#2a2f2c"; g.fillRect(W * .01, H * .08, W * .98, H * .07);
+    for (const x of [.16, .82]) { g.fillStyle = "#3b3226"; g.beginPath(); g.ellipse(W * x, H * .92, W * .025, H * .09, 0, 0, Math.PI * 2); g.fill(); }
+  }
+  if (type === "sink") {
+    enamel(() => { g.beginPath(); g.moveTo(W * .05, H * .22); g.lineTo(W * .95, H * .22); g.quadraticCurveTo(W * .9, H * .45, W * .62, H * .48); g.lineTo(W * .58, H * .98); g.lineTo(W * .42, H * .98); g.lineTo(W * .38, H * .48); g.quadraticCurveTo(W * .1, H * .45, W * .05, H * .22); g.closePath(); });
+    g.fillStyle = "#6e6a5c"; g.fillRect(W * .47, H * .02, W * .06, H * .22); g.fillRect(W * .47, H * .02, W * .2, H * .05);
+  }
+  if (type === "toilet") {
+    enamel(() => { g.beginPath(); g.rect(W * .55, 0, W * .4, H * .45); g.moveTo(W * .05, H * .45); g.lineTo(W * .95, H * .45); g.quadraticCurveTo(W * .9, H * .75, W * .65, H * .78); g.lineTo(W * .62, H); g.lineTo(W * .3, H); g.lineTo(W * .28, H * .78); g.quadraticCurveTo(W * .08, H * .7, W * .05, H * .45); });
+  }
+  if (type === "mirror" || type === "face") {
+    g.fillStyle = "#3a2c1c"; g.fillRect(0, 0, W, H); g.fillStyle = "#1a1410"; g.fillRect(W * .05, H * .04, W * .9, H * .92);
+    const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, "#5c6e74"); gr.addColorStop(1, "#1b2427"); g.fillStyle = gr; g.fillRect(W * .08, H * .06, W * .84, H * .88);
+    if (type === "face") { g.fillStyle = "#b9c6c8"; g.fillRect(W * .08, H * .06, W * .84, H * .88); g.fillStyle = "#020202"; g.beginPath(); g.ellipse(W / 2, H * .4, W * .3, H * .3, 0, 0, Math.PI * 2); g.fill(); g.fillRect(W * .12, H * .62, W * .76, H * .32);
+      g.fillStyle = "#ffffff"; g.shadowColor = "#fff"; g.shadowBlur = 20; for (const x of [.4, .6]) { g.beginPath(); g.ellipse(W * x, H * .38, W * .07, H * .026, 0, 0, Math.PI * 2); g.fill(); } g.shadowBlur = 0; }
+    g.strokeStyle = "rgba(220,230,230,.35)"; g.lineWidth = 2; g.beginPath(); g.moveTo(W * .7, H * .1); g.lineTo(W * .5, H * .45); g.lineTo(W * .62, H * .8); g.stroke();
+  }
+  if (type === "counter" || type === "cabinet") {
+    wood(0, 0, W, H, "#3a2a18"); g.fillStyle = type === "counter" ? "#8f8a78" : "#4c3626"; g.fillRect(0, 0, W, H * .1);
+    for (const x of [.04, .52]) { g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(W * x, H * .18, W * .44, H * .76); g.fillStyle = "rgba(255,230,190,.08)"; g.fillRect(W * (x + .02), H * .22, W * .4, H * .68); g.fillStyle = "#a89a70"; g.fillRect(W * (x + .36), H * .45, W * .03, H * .14); }
+  }
+  if (type === "fridge") {
+    const gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, "#c7c9b5"); gr.addColorStop(1, "#7f8270"); g.fillStyle = gr; g.beginPath(); g.roundRect(W * .05, 0, W * .9, H, W * .12); g.fill();
+    g.fillStyle = "rgba(0,0,0,.4)"; g.fillRect(W * .05, H * .36, W * .9, 4); g.fillStyle = "#5b5b50"; g.fillRect(W * .78, H * .12, W * .04, H * .18); g.fillRect(W * .78, H * .45, W * .04, H * .25);
+  }
+  if (type === "frame" || type === "frame2") {
+    g.fillStyle = "#4a3a22"; g.fillRect(0, 0, W, H); g.fillStyle = "#2a2014"; g.fillRect(W * .07, H * .06, W * .86, H * .88);
+    const gr = g.createRadialGradient(W / 2, H * .45, 5, W / 2, H * .45, W * .6); gr.addColorStop(0, "#6b6252"); gr.addColorStop(1, "#141210"); g.fillStyle = gr; g.fillRect(W * .1, H * .09, W * .8, H * .82);
+    g.fillStyle = "#18130e"; g.beginPath(); g.ellipse(W / 2, H * .42, W * .17, H * .16, 0, 0, Math.PI * 2); g.fill(); g.fillRect(W * .25, H * .58, W * .5, H * .33);
+    g.strokeStyle = "rgba(230,220,200,.5)"; g.lineWidth = 2; for (const x of [.44, .56]) { g.beginPath(); g.moveTo(W * (x - .04), H * .4); g.lineTo(W * (x + .04), H * .44); g.stroke(); }
+  }
+  if (type === "door") {
+    wood(0, 0, W, H, "#2a1c10");
+    for (const [x, y, w, h] of [[.1, .06, .35, .4], [.55, .06, .35, .4], [.1, .52, .35, .42], [.55, .52, .35, .42]]) { g.fillStyle = "rgba(0,0,0,.4)"; g.fillRect(W * x, H * y, W * w, H * h); g.fillStyle = "rgba(255,230,190,.07)"; g.fillRect(W * x + 4, H * y + 4, W * w - 8, H * h - 8); }
+    g.fillStyle = "#9a8a5c"; g.beginPath(); g.arc(W * .88, H * .5, W * .02, 0, Math.PI * 2); g.fill();
+  }
+  if (type === "shelf") { wood(0, H * .3, W, H * .06); wood(0, H * .75, W, H * .06); for (let k = 0; k < 5; k++) { g.fillStyle = ["#3f5a3a", "#6b5a3a", "#5a2a24", "#2e3f4a", "#8a8070"][k]; g.fillRect(W * (.08 + k * .17), H * (.08 + rnd() * .08), W * .08, H * .22); } }
+  // patine commune : saleté qui reste dans la forme
+  g.globalCompositeOperation = "source-atop"; grime(g, W, H, 26, "rgba(15,12,8,A)", .1, .4, 8, Math.max(20, W * .15), rnd); g.globalCompositeOperation = "source-over";
+  const t = new T.CanvasTexture(c); t.anisotropy = 4;
+  return { tex: t, w: S[0], h: S[1] };
+}
+// une découpe plate : fixe contre un mur (rotY donné) ou qui tourne vers la caméra (billboard)
+function flat(type, x, z, opts = {}) {
+  const k = cut(type), sc = opts.scale || 1, w = (opts.w || k.w) * sc, h = (opts.h || k.h) * sc;
+  if (opts.rep) { k.tex.wrapS = T.RepeatWrapping; k.tex.repeat.set(opts.rep, 1); }
+  const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: k.tex, transparent: true, alphaTest: .35, roughness: .95, side: T.DoubleSide }));
+  m.position.set(x, (opts.y || 0) + h / 2, z); if (opts.rotY !== undefined) m.rotation.y = opts.rotY;
+  world.add(m); if (opts.bill) G.bills.push(m);
+  return m;
+}
+// une ampoule nue qui pend du plafond
+function bulb(x, z, color, intensity, dist, y = 3.1) {
+  const wire = new T.Mesh(new T.CylinderGeometry(.01, .01, 4 - y, 4), new T.MeshBasicMaterial({ color: 0x111111 })); wire.position.set(x, y + (4 - y) / 2, z); world.add(wire);
+  const glow = new T.Mesh(new T.SphereGeometry(.12, 12, 8), new T.MeshBasicMaterial({ color })); glow.position.set(x, y, z); world.add(glow);
+  const l = new T.PointLight(color, intensity, dist, 1.4); l.position.set(x, y - .15, z); world.add(l);
+  const halo = new T.Sprite(new T.SpriteMaterial({ map: haloTex, color, transparent: true, opacity: .55, blending: T.AdditiveBlending, depthWrite: false })); halo.scale.set(1.5, 1.5, 1); halo.position.set(x, y, z + .05); world.add(halo);
+  const ch = y + .1, cone = new T.Mesh(new T.CylinderGeometry(.08, 1.9, ch, 24, 1, true), new T.MeshBasicMaterial({ map: coneTex, color, transparent: true, opacity: .07, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide }));
+  cone.position.set(x, y - ch / 2, z); world.add(cone);
+  const n = 46, pos = new Float32Array(n * 3), seed = [];
+  for (let i = 0; i < n; i++) { const yy = Math.random() * y, rr = (.1 + 1.7 * (1 - yy / y)) * Math.sqrt(Math.random()), a = Math.random() * 6.283; seed.push({ a, rr, yy, sp: .04 + Math.random() * .08, ph: Math.random() * 6.283 }); pos[i * 3] = x + Math.cos(a) * rr; pos[i * 3 + 1] = yy; pos[i * 3 + 2] = z + Math.sin(a) * rr; }
+  const dg = new T.BufferGeometry(); dg.setAttribute("position", new T.BufferAttribute(pos, 3));
+  const dust = new T.Points(dg, new T.PointsMaterial({ color: 0xfff2d8, size: .028, transparent: true, opacity: .55, blending: T.AdditiveBlending, depthWrite: false })); world.add(dust);
+  DUST.push({ dust, seed, x, z, y });
+  const b = { l, glow, halo, cone, dust, base: intensity, col: new T.Color(color) }; G.bulbs.push(b); return b;
+}
+// mur peint avec un texte de mur de 4 m de haut : le motif ne s'étire pas
+const WALLTEX = {};
+function wallMat(key, o) {
+  if (!WALLTEX[key]) WALLTEX[key] = paintWall(o);
+  return (x1, z1, x2, z2, y0, h) => { const L = Math.max(Math.abs(x2 - x1), Math.abs(z2 - z1)); const t = texOf(WALLTEX[key], Math.max(.25, L / 4), h / 4); t.offset.y = y0 / 4; return new T.MeshStandardMaterial({ map: t, roughness: .95 }); };
+}
+function pwall(mf, x1, z1, x2, z2, y0, h, collide = true) { return box(x1, z1, x2, z2, y0, h, mf(x1, z1, x2, z2, y0, h), collide); }
+function hidden(x1, z1, x2, z2, h = 1) { const m = box(x1, z1, x2, z2, 0, h, M(0x000000)); m.visible = false; return m; }
+function floorPlane(c, w, d, x, z, rep) { const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshStandardMaterial({ map: texOf(c, rep[0], rep[1]), roughness: .9 })); m.rotation.x = -Math.PI / 2; m.position.set(x, 0, z); world.add(m); return m; }
+function ceilPlane(c, w, d, x, z) { const m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshStandardMaterial({ map: texOf(c, w / 4, d / 4), roughness: 1, side: T.DoubleSide })); m.rotation.x = Math.PI / 2; m.position.set(x, 4, z); world.add(m); }
+
+// ---------------- niveau en vue de côté (plateforme) ----------------
+// Le savon avance sur une ligne (z = 0). Murs du fond à z = -3.5, la caméra regarde de côté.
+function wplane(c, x1, x2, y1, y2, z, tint = 1) {
+  const w = x2 - x1, h = y2 - y1, t = texOf(c, w / 4, h / 4); t.offset.set(x1 / 4, y1 / 4);
+  const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t, roughness: .95, color: new T.Color(tint, tint, tint) }));
+  m.position.set((x1 + x2) / 2, (y1 + y2) / 2, z); world.add(m); return m;
+}
+function sfloor(c, x1, x2, z1, z2, rep) { const m = new T.Mesh(new T.PlaneGeometry(x2 - x1, z2 - z1), new T.MeshStandardMaterial({ map: texOf(c, (x2 - x1) / 4, (z2 - z1) / 4), roughness: .9 })); m.rotation.x = -Math.PI / 2; m.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2); world.add(m); return m; }
+function solid(x1, x2, top, y0 = 0) { const p = { x1, x2, top, y0, on: true }; G.plats.push(p); return p; }
+function ceil(x1, x2, bottom) { G.ceils.push({ x1, x2, bottom }); }
+function addStainS(x, y, hp, col) { addStain(x, 0, hp, col); const s = G.stains[G.stains.length - 1]; s.y = y; s.z = 0; s.mesh.position.set(x, y + .02, -.05); s.ring.position.set(x, y + .035, -.05); s.room = x < 39 ? 1 : 2; return s; }
+function addWaterS(x, y) {
+  const m = new T.Mesh(new T.CircleGeometry(.7, 28), new T.MeshStandardMaterial({ color: 0x2f7fc4, emissive: 0x1a5f9a, emissiveIntensity: 1, roughness: .1, transparent: true, opacity: .85 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, y + .03, -.1); world.add(m);
+  const drop = new T.Mesh(new T.SphereGeometry(.06, 10, 8), new T.MeshBasicMaterial({ color: 0x9fd8ff })); drop.scale.y = 1.8; world.add(drop);
+  const shine = new T.Mesh(new T.CircleGeometry(.7, 28), new T.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: .2, blending: T.AdditiveBlending, depthWrite: false })); shine.rotation.x = -Math.PI / 2; shine.position.set(x, y + .04, -.1); world.add(shine);
+  G.waters.push({ x, y, z: 0, mesh: m, drop, shine, ph: Math.random() * 3, rip: [] });
+}
+function addPropS(x, y, type) { addProp(x, .3, type); const p = G.props[G.props.length - 1]; p.y = y; p.g.position.y = y; return p; }
+const DARK = () => M(0x060707, { roughness: 1 });
+
+function buildHouse() {
+  G.bills = []; G.bulbs = []; G.plats = []; G.ceils = []; G.hides = []; G.props = G.props || [];
+  const cB = paintWall({ seed: 3, plaster: "#5d7375", wains: "#6f817c", rail: "#9db0aa", stainCol: "rgba(18,28,26,A)", blood: 10 });
+  const cK = paintWall({ seed: 9, plaster: "#5f6a4a", wains: "#5a5136", rail: "#8a8466", stainCol: "rgba(28,30,14,A)", dripCol: "#2a2a12", blood: 6 });
+  const cS = paintWall({ seed: 21, plaster: "#8a8578", stainCol: "rgba(30,26,20,A)", dripCol: "#2a241c", blood: 4 });
+  const cC = paintWall({ seed: 41, plaster: "#6a7a7a", wains: "#55665f", rail: "#8fa39c", stainCol: "rgba(20,26,26,A)" });
+  const fB = paintFloor({ seed: 5, base: "#3c5156", tiles: 8, grout: "rgba(10,16,18,.7)", blood: 8 });
+  const fK = paintFloor({ seed: 8, base: "#4b5236", tiles: 10, checker: true, alt: "rgba(20,22,12,.55)", blood: 10 });
+  const fW = paintFloor({ seed: 13, base: "#3a3128", kind: "wood" });
+  // ----- murs du fond, sols, ombre au-dessus
+  wplane(cB, -2, 9, 0, 4.6, -3.5); wplane(cB, 10.6, 39, 0, 4.6, -3.5); wplane(cB, 9, 10.6, 2.9, 4.6, -3.5);
+  wplane(cK, 39, 75.5, 0, 4.6, -3.5); wplane(cK, 79.5, 99, 0, 4.6, -3.5); wplane(cK, 75.5, 79.5, 0, 1, -3.5); wplane(cK, 75.5, 79.5, 3, 4.6, -3.5);
+  const top = new T.Mesh(new T.PlaneGeometry(102, 8), new T.MeshBasicMaterial({ color: 0x070a0b })); top.position.set(48.5, 8.6, -3.49); world.add(top);
+  sfloor(fB, -2, 39, -3.5, 3.5); sfloor(fK, 39, 99, -3.5, 3.5);
+  // couloir derrière l'ouverture de la salle de bain (le tueur y passe)
+  wplane(cC, 6, 14, 0, 4.6, -6.4, .8); sfloor(fW, 6, 14, -6.4, -3.5);
+  box(8.75, -3.62, 9, -3.4, 0, 3, DARK(), false); box(10.6, -3.62, 10.85, -3.4, 0, 3, DARK(), false); box(8.75, -3.62, 10.85, -3.4, 2.9, .2, DARK(), false);
+  bulb(9.8, -5.2, 0xbfd8e8, .7, 7, 3.2);
+  // salon vu par la fenêtre de la cuisine
+  wplane(cS, 72, 84, 0, 4.6, -9.5); sfloor(fW, 72, 84, -9.5, -3.5);
+  flat("roundTable", 77.5, -7.4); flat("chair", 76, -7, {}); flat("chair", 79.2, -7.8, {}); flat("frame", 80.5, -9.45, { y: 1.8 });
+  const sb = bulb(77.5, -6.6, 0xffe0a8, .9, 9, 3); G.doorLight = sb.l;
+  const fr = M(0x2a1e12); box(75.4, -3.6, 75.6, -3.4, 1, 2, fr, false); box(79.4, -3.6, 79.6, -3.4, 1, 2, fr, false); box(77.4, -3.6, 77.6, -3.4, 1, 2, fr, false); box(75.4, -3.6, 79.6, -3.4, 1.95, .1, fr, false); box(75.4, -3.65, 79.6, -3.35, .9, .12, fr, false);
+  const glass = new T.Mesh(new T.PlaneGeometry(4, 2), new T.MeshBasicMaterial({ color: 0x8fb0c8, transparent: true, opacity: .07, depthWrite: false })); glass.position.set(77.5, 2, -3.5); world.add(glass);
+  // ----- premier plan sombre (profondeur façon Inside)
+  for (const x of [19.5, 47, 81]) box(x - .1, 2.7, x + .1, 2.9, 0, 7, DARK(), false);
+  // ----- bords du niveau
+  solid(-4, .2, 20); G.xmin = .2;
+  // =============== SALLE DE BAIN : x 0 → 39 ===============
+  flat("frame", 3, -3.45, { y: 1.8 }); flat("shelf", 17.5, -3.45, { y: 1.8 }); flat("frame2", 35, -3.45, { y: 2 });
+  bulb(7, -1.5, 0xcfe6ff, 1.25, 15, 3.4); bulb(27, -1.5, 0xcfe6ff, 1.1, 15, 3.4);
+  addStainS(4.2, 0, 2, "#7a1121");
+  addWaterS(7.6, 0);
+  solid(11, 16.2, .95); flat("bathtub", 13.6, -.85); addStainS(13.2, .95, 2, "#6a0f1d"); addPropS(15.7, .95, "bottle");
+  addStainS(18.4, 0, 3, "#5a0b17"); addPropS(19.8, 0, "bottle");
+  ceil(20.6, 22.4, .55); box(20.3, -.6, 22.7, -.5, 2.3, .05, M(0x6e6a5c), false); box(20.6, -.35, 22.4, .45, .55, 1.75, M(0x7c8580, { roughness: 1 }), false);
+  addStainS(23.9, 0, 2, "#7a1121");
+  solid(24.6, 28.6, 1.1); flat("counter", 26.6, -.85, { w: 4, h: 1.1, rep: 2 }); addStainS(27.4, 1.1, 2, "#5a0b17");
+  G.mirror = flat("mirror", 26, -3.45, { y: 1.6 }); G.mirrorFace = flat("face", 26, -3.44, { y: 1.6 }); G.mirrorFace.visible = false; G.mirrorX = 26;
+  addWaterS(30.2, 0);
+  solid(31.6, 32.8, .8); flat("toilet", 32.2, -.85); addPropS(34.2, 0, "pot");
+  addStainS(35.6, 0, 3, "#6a0f1d");
+  // porte vers la cuisine
+  const dmat = new T.MeshStandardMaterial({ map: cut("door").tex, roughness: .9 });
+  G.door = box(38.8, -1.3, 39.2, 1.3, 0, 3, dmat, false); G.door.userData.bx = G.door.position.x;
+  G.doorPlat = solid(38.75, 39.25, 20);
+  G.doorFrame = new T.Group(); const fm = new T.MeshBasicMaterial({ color: 0xf2c94c });
+  for (const [w, h, x, y] of [[.12, 3.1, 38.4, 1.55], [.12, 3.1, 39.6, 1.55], [1.32, .12, 39, 3.1]]) { const b = new T.Mesh(new T.BoxGeometry(w, h, .12), fm); b.position.set(x, y, -1.4); G.doorFrame.add(b); }
+  G.doorFrame.visible = false; world.add(G.doorFrame);
+  box(38.3, -3.5, 39.7, -1.4, 0, 4.6, DARK(), false);
+  // =============== CUISINE : x 39 → 97 ===============
+  flat("frame", 45, -3.45, { y: 1.9 }); flat("shelf", 60, -3.45, { y: 1.9 }); flat("fridge", 83.4, -3.2); flat("frame2", 90, -3.45, { y: 2 });
+  bulb(52, -1.5, 0xffe6a0, 1.2, 15, 3.4); bulb(70, -1.5, 0xffe6a0, 1.1, 15, 3.4); bulb(89, -1.5, 0xffe6a0, 1.1, 15, 3.4);
+  addStainS(43, 0, 2, "#5f7d12"); addWaterS(45.4, 0); addStainS(47.6, 0, 3, "#7a1121");
+  solid(50, 58.6, 1.05); flat("counter", 54.3, -.85, { w: 8.6, h: 1.05, rep: 4 });
+  G.radio = new T.Group(); const rb = new T.Mesh(new T.BoxGeometry(.6, .34, .3), M(0x4a2a1a, { roughness: .6 })); rb.position.y = .17; G.radio.add(rb);
+  G.radioDial = new T.Mesh(new T.BoxGeometry(.3, .1, .02), new T.MeshBasicMaterial({ color: 0x332211 })); G.radioDial.position.set(0, .2, .16); G.radio.add(G.radioDial);
+  G.radio.position.set(51.2, 1.05, -.3); world.add(G.radio); G.radioX = 51.2;
+  addStainS(54.4, 1.05, 2, "#4d6b0e"); addPropS(56, 1.05, "bottle"); addStainS(57.4, 1.05, 2, "#7a1121");
+  ceil(60.6, 62.6, .58); box(60.3, -.5, 62.9, -.4, 2.4, .05, M(0x6e6a5c), false);
+  for (const x of [61, 61.6, 62.2]) { const p = new T.Mesh(new T.CylinderGeometry(.22, .2, .3, 12), M(0x8a8f96, { metalness: .6, roughness: .3 })); p.position.set(x, .75, 0); world.add(p); const r = new T.Mesh(new T.CylinderGeometry(.01, .01, 1.5, 4), M(0x222222)); r.position.set(x, 1.65, 0); world.add(r); }
+  solid(64, 67.3, .92, .78); ceil(64, 67.3, .78); G.hides.push({ x1: 64, x2: 67.3 }); flat("table", 65.65, -.85); addStainS(65.4, .92, 2, "#6a0f1d");
+  flat("chair", 63, -1.8); flat("chair", 68.6, -1.8);
+  addStainS(70.4, 0, 3, "#5f7d12"); addWaterS(72.4, 0); addPropS(74.2, 0, "plates");
+  addStainS(77.5, 0, 2, "#7a1121");
+  solid(84, 86.2, .9); flat("cabinet", 85.1, -.85, { w: 2.2 }); addStainS(85.1, .9, 2, "#4d6b0e"); addPropS(87.6, 0, "bottle");
+  addWaterS(87.6, 0); addStainS(89.6, 0, 3, "#7a1121");
+  { const f = addStainS(93.4, 0, 4, "#9a0f1c"); f.final = true; f.ring.material.color.set(0xff3030); G.finalX = 93.4; }
+  // porte du fond (il attend derrière)
+  G.endDoor = box(96.3, -1.3, 96.7, 1.3, 0, 3, new T.MeshStandardMaterial({ map: cut("door").tex, roughness: .9 }), false); G.endDoor.userData.bx = G.endDoor.position.x;
+  G.endPlat = solid(96.25, 100, 20); box(95.8, -3.5, 97.2, -1.4, 0, 4.6, DARK(), false);
+  G.xmax = 99;
+  killer = makeKiller(); killer.visible = false; world.add(killer);
+}
+function sidePhysics(dt, sliding) {
+  const R = .62 * G.size, H0 = .72 * G.size;
+  const under = G.ceils.some((c) => G.x + R * .5 > c.x1 && G.x - R * .5 < c.x2 && G.y < c.bottom && G.y + H0 > c.bottom);
+  if (under && !sliding) G.crouch = true;
+  const h = (sliding ? .36 : G.crouch ? .42 : .72) * G.size;
+  let nx = G.x + G.vx * dt;
+  const block = (x1, x2) => { if (G.x + R <= x1 + .02 && nx + R > x1) { nx = x1 - R; G.vx = 0; } else if (G.x - R >= x2 - .02 && nx - R < x2) { nx = x2 + R; G.vx = 0; } };
+  for (const p of G.plats) if (p.on && G.y < p.top - .06 && G.y + h > p.y0) block(p.x1, p.x2);
+  for (const c of G.ceils) if (G.y + h > c.bottom && G.y < c.bottom) block(c.x1, c.x2);
+  G.x = clamp(nx, G.xmin, G.xmax);
+  G.vy -= 22 * dt; let ny = G.y + G.vy * dt, ground = 0;
+  for (const p of G.plats) if (p.on && G.x + R * .45 > p.x1 && G.x - R * .45 < p.x2 && G.y >= p.top - .08) ground = Math.max(ground, p.top);
+  if (G.vy > 0) for (const c of G.ceils) if (G.x + R * .5 > c.x1 && G.x - R * .5 < c.x2 && G.y + h <= c.bottom + .02 && ny + h > c.bottom) { ny = c.bottom - h; G.vy = 0; }
+  if (ny <= ground) { ny = ground; G.vy = 0; G.grounded = true; } else G.grounded = false;
+  G.y = ny;
+}
+function sideJump() { if (!G.grounded || now() < G.slideUntil) return; G.vy = 7.6; G.grounded = false; sfx.jump(); }
+function bustDoor() {
+  camGlitch();
+  if (G.endDoor) { G.endDoor.visible = false; G.endPlat.on = false; }
+  G.kMode = "burst"; killer.visible = true; killer.position.set(Math.min(G.x + 5, 96.5), 0, 0); killer.rotation.y = Math.PI / 2;
+}
+
+function addProp(x, z, type) {
+  G.props = G.props || [];
+  const g = new T.Group(); let r = .3;
+  if (type === "bottle") { const mt = M(0x3f7a4a, { roughness: .2, emissive: 0x0a1a0e }); const m = new T.Mesh(new T.CylinderGeometry(.09, .12, .5, 10), mt); m.position.y = .25; g.add(m); const n = new T.Mesh(new T.CylinderGeometry(.04, .05, .18, 8), mt); n.position.y = .58; g.add(n); r = .25; }
+  if (type === "pot") { const mt = M(0x8a8f96, { roughness: .3, metalness: .6 }); const m = new T.Mesh(new T.CylinderGeometry(.3, .28, .32, 14), mt); m.position.y = .16; g.add(m); const h = new T.Mesh(new T.BoxGeometry(.45, .05, .06), mt); h.position.set(.45, .28, 0); g.add(h); r = .4; }
+  if (type === "plates") { const mt = M(0xe8e4dc, { roughness: .3 }); for (let i = 0; i < 4; i++) { const m = new T.Mesh(new T.CylinderGeometry(.28, .24, .04, 16), mt); m.position.y = .03 + i * .05; g.add(m); } r = .35; }
+  g.rotation.order = "YXZ"; g.position.set(x, 0, z); g.rotation.y = Math.random() * 6; world.add(g);
+  G.props.push({ x, z, r, g, fallen: false, t: 0, dir: 0 });
+}
+function knock(pr) {
+  pr.fallen = true; pr.t = 0; pr.dir = Math.atan2(pr.x - G.x, pr.z - G.z);
+  sfx.crash(); burst(pr.x, .3, pr.z, 10, 0xcfd8e0); G.shake = Math.max(G.shake, .15); rumble(.5, 120);
+  if (G.phase === 2) { addNoise(35); pop(now() < G.bubbleUntil ? "CRASH… LA BULLE T'A PROTÉGÉ" : "CRASH ! + BRUIT", "#ff9a3c"); }
+  else pop("CRASH ! Ici, il ne t'entend pas encore…", "#ff9a3c");
+}
+function addStain(x, z, hp, col) {
+  const size = .9 + hp * .32;
+  const m = new T.Mesh(new T.PlaneGeometry(size, size), new T.MeshStandardMaterial({ map: splatTex(col), transparent: true, depthWrite: false, roughness: 1, emissive: new T.Color(col), emissiveIntensity: .25 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, .02, z); world.add(m);
+  const rg = new T.Mesh(new T.RingGeometry(size * .5, size * .5 + .07, 48), new T.MeshBasicMaterial({ color: 0xf2c94c, transparent: true, opacity: .6, depthWrite: false }));
+  rg.rotation.x = -Math.PI / 2; rg.position.set(x, .035, z); world.add(rg);
+  G.stains.push({ x, z, hp, max: hp, mesh: m, ring: rg, room: z > -7 ? 1 : 2, done: false, size });
+}
+function addWater(x, z) {
+  const m = new T.Mesh(new T.CircleGeometry(.75, 32), new T.MeshStandardMaterial({ color: 0x2f7fc4, emissive: 0x1a5f9a, emissiveIntensity: .9, roughness: .1, transparent: true, opacity: .85 }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, .03, z); world.add(m);
+  const l = new T.PointLight(0x5bb8ff, .5, 3.2, 2); l.position.set(x, .6, z); world.add(l);
+  G.waters.push({ x, z, mesh: m });
+}
+
+// ---------------- poursuite ----------------
+const CZ0 = -80, U = 3; // départ du couloir, mètres par temps
+function buildChase(t0, spb) {
+  const LEN = 132;
+  const floor = new T.Mesh(new T.PlaneGeometry(7, LEN * U + 40), new T.MeshStandardMaterial({ map: texOf(paintFloor({ seed: 17, base: "#34403e", kind: "wood" }), 1.75, (LEN * U + 40) / 4), roughness: .9 }));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, CZ0 - (LEN * U) / 2 + 10); world.add(floor);
+  const wallC = new T.MeshStandardMaterial({ map: texOf(paintWall({ seed: 31, plaster: "#4f6466", wains: "#5d6f6a", rail: "#8fa39c", blood: 8 }), (LEN * U + 35) / 4, 1), roughness: .95 });
+  for (let kk = 6; kk < LEN; kk += 10) { flat(kk % 20 ? "frame" : "frame2", kk % 20 ? -3.48 : 3.48, CZ0 - kk * U, { rotY: kk % 20 ? Math.PI / 2 : -Math.PI / 2, y: 1.6 }); }
+  box(-3.9, CZ0 - LEN * U - 20, -3.5, CZ0 + 15, 0, 4, wallC, false); box(3.5, CZ0 - LEN * U - 20, 3.9, CZ0 + 15, 0, 4, wallC, false);
+  for (let k = 0; k < LEN; k += 6) { decal(-3.48, 1.4 + Math.random(), CZ0 - k * U - Math.random() * 6, Math.PI / 2, 1.6, "#5c0d17"); }
+  const strip = new T.MeshBasicMaterial({ color: 0xbfd8d0 });
+  for (let k = 0; k < LEN; k += 4) for (const x of [-3.45, 3.45]) { const m = new T.Mesh(new T.BoxGeometry(.06, .08, 2.2), strip); m.position.set(x, 3.1, CZ0 - k * U); world.add(m); }
+  G.obs = [];
+  let k = 12;
+  const wood = M(0x5a3d22), dark = M(0x150406);
+  while (k < LEN - 8) {
+    let type;
+    if (k % 24 === 0) type = "doors";
+    else { const r = Math.random(); type = r < .24 ? "low" : r < .46 ? "high" : r < .62 ? "left" : r < .78 ? "right" : r < .93 ? "stain" : "water"; }
+    const z = CZ0 - k * U, o = { k, z, type, done: false, meshes: [] };
+    if (type === "low") { const m = box(-3.5, z - .3, 3.5, z + .3, 0, .55, wood, false); o.meshes.push(m); }
+    if (type === "high") { const m = box(-3.5, z - .25, 3.5, z + .25, .62, .4, wood, false); o.meshes.push(m); for (const x of [-3.3, 3.3]) o.meshes.push(box(x - .1, z - .1, x + .1, z + .1, 0, .62, wood, false)); }
+    if (type === "left") o.meshes.push(box(-3.5, z - .5, .3, z + .5, 0, 1.3, wood, false));
+    if (type === "right") o.meshes.push(box(-.3, z - .5, 3.5, z + .5, 0, 1.3, wood, false));
+    if (type === "stain" || type === "water") {
+      o.x = [-1.8, 0, 1.8][Math.floor(Math.random() * 3)];
+      const isW = type === "water";
+      const m = new T.Mesh(new T.PlaneGeometry(2, 2), isW ? new T.MeshStandardMaterial({ color: 0x2f7fc4, emissive: 0x1a5f9a, emissiveIntensity: .9, transparent: true, opacity: .85 }) : new T.MeshStandardMaterial({ map: splatTex("#8a1424"), transparent: true, depthWrite: false, emissive: 0x5a0b17, emissiveIntensity: .4 }));
+      m.rotation.x = -Math.PI / 2; m.position.set(o.x, .03, z); world.add(m); o.meshes.push(m);
+      if (!isW) { const rg = new T.Mesh(new T.RingGeometry(1.0, 1.08, 40), new T.MeshBasicMaterial({ color: 0xf2c94c, transparent: true, opacity: .7 })); rg.rotation.x = -Math.PI / 2; rg.position.set(o.x, .04, z); world.add(rg); o.meshes.push(rg); o.ring = rg; }
+    }
+    if (type === "doors") {
+      o.good = Math.random() < .5 ? -1.8 : 1.8;
+      o.meshes.push(box(-3.5, z - .2, -2.6, z + .2, 0, 4, dark, false), box(-1, z - .2, 1, z + .2, 0, 4, dark, false), box(2.6, z - .2, 3.5, z + .2, 0, 4, dark, false));
+      o.meshes.push(box(-3.5, z - .2, 3.5, z + .2, 2.7, 1.3, dark, false));
+      const bad = box(-o.good - .8, z - .05, -o.good + .8, z + .05, 0, 2.7, M(0x060102), false); o.meshes.push(bad);
+      const lit = new T.Mesh(new T.PlaneGeometry(1.6, 2.7), new T.MeshBasicMaterial({ color: 0xf2c94c, transparent: true, opacity: .45 })); lit.position.set(o.good, 1.35, z - .3); world.add(lit); o.meshes.push(lit);
+    }
+    G.obs.push(o);
+    k += type === "doors" ? 4 : k < 44 ? [3, 4][Math.floor(Math.random() * 2)] : [2, 3, 3, 4][Math.floor(Math.random() * 4)];
+  }
+  G.chaseLen = LEN;
+  const exitZ = CZ0 - LEN * U;
+  const ex = new T.Mesh(new T.PlaneGeometry(3, 3.4), new T.MeshBasicMaterial({ color: 0xffe9a8 })); ex.position.set(0, 1.7, exitZ - 2); world.add(ex);
+  const el = new T.PointLight(0xffe9a8, 2, 14, 2); el.position.set(0, 2, exitZ); world.add(el);
+}
+
+// ---------------- partie ----------------
+function newGame() {
+  initAudio(); if (ac.state === "suspended") ac.resume();
+  clearWorld();
+  G = { cols: [], stains: [], waters: [], obs: [], props: [], bills: [], bulbs: [], darkUntil: 0, scareUntil: 0, scareKind: "", knockUntil: 0, radioOn: false, fired: {}, phase: 0, kMode: "", passT0: 0, stage: 0, doorAng: 0, doorTarget: 0, rattleUntil: 0, size: 1, lightBoost: 0, fovKick: 0, bump: 0, waves: [], alertUntil: 0, inUlti: false, dirt: 0, wetUntil: 0, slideSpeed: 0, crouch: false, hidden: false, trails: [], soapState: "PROPRE", t0: 0, spb: .8, nextBeat: 0, beatIdx: 0, musicOn: true,
+    x: 2, z: 0, y: 0, vy: 0, h: -Math.PI / 2, v: 0, vx: 0, face: 1, grounded: true, side: true, plats: [], ceils: [], hides: [], holdUp: 0, slideUntil: 0, sliding: false, cx: 0,
+    water: S.phase >= 3 ? 60 : S.phase === 2 ? 40 : 0, noise: 0, ulti: 0, combo: 0, maxCombo: 0, score: 0, onBeat: 0, cleaned: 0, totalStains: 0,
+    bubbleUntil: 0, ultiUntil: 0, lives: 3, kd: 7, lastA: -9, lastB: -9, signUntil: 0, nextSign: 0, signs: [], lastBeatSeen: -1, shake: 0,
+    phase1Done: false, transUntil: 0, transReason: "", dist: 0, escaped: false, waterSfx: 0, pulse: 0 };
+  buildHouse();
+  G.totalStains = G.stains.length;
+  soap = makeSoap(); world.add(soap);
+  ring = new T.Mesh(new T.RingGeometry(.95, 1.05, 48), new T.MeshBasicMaterial({ color: 0xf2c94c, transparent: true, opacity: .8, depthWrite: false })); ring.rotation.x = -Math.PI / 2; world.add(ring);
+  bubbleMesh = new T.Mesh(new T.SphereGeometry(1.1, 24, 16), new T.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: .18, depthWrite: false })); bubbleMesh.visible = false; world.add(bubbleMesh);
+  state = "play"; G.startWall = performance.now(); PAUSED = false;
+  $("ovTitle").hidden = true; $("ovEnd").hidden = true; $("hud").hidden = false;
+  music.gain.cancelScheduledValues(0); music.gain.setValueAtTime(1, ac.currentTime);
+  if (S.phase >= 2) { G.phase1Done = true; openDoor(true); for (const s of G.stains) if (s.room === 1) cleanStain(s, true); G.x = 41; G.z = 0; G.h = -Math.PI / 2; }
+  G.dirt = S.phase === 2 ? 7 : S.phase === 3 ? 20 : 0; dirtUpdate();
+  if (S.phase === 3) startChase(); else startPhase(S.phase >= 2 ? 2 : 1);
+  G.camPos = new T.Vector3(G.x, 2.5, G.z + 5); cam.position.copy(G.camPos);
+}
+function startPhase(p) {
+  G.phase = p; G.spb = 60 / (SONGS[p].bpm * S.speed);
+  G.t0 = ac.currentTime + .15; G.nextBeat = G.t0; G.beatIdx = 0;
+  G.nextSign = p === 2 ? 20 : 1e9; G.phaseBeats = 0;
+  $("roomName").textContent = p === 1 ? "SALLE DE BAIN" : "CUISINE"; $("roomName").style.color = p === 1 ? "#8fc4ff" : "#a9d65e";
+  amb.color.set(p === 1 ? 0x6a7c80 : 0x6e7454); amb.intensity = .7; scene.fog.density = .035;
+  soapLight.color.set(p === 1 ? 0xdfeaff : 0xe6f0c8);
+  banner(p === 1 ? "SALLE DE BAIN" : "CUISINE", p === 1 ? `Appuie sur ${KA()} quand l'anneau touche le bouton, sur le clic de la musique` : "Il est tout près. Pas de bruit.", 3400);
+  $("hudLives").style.display = "none";
+}
+function openDoor(silent) {
+  G.door.visible = false; G.doorPlat.on = false; G.doorFrame.visible = true;
+  if (!silent) { sfx.door(); banner("LA PORTE S'OUVRE", "Passe dans la cuisine", 2000); }
+}
+function startTransition(reason) {
+  G.phase = "trans"; G.transUntil = ac.currentTime + 2.6; G.transReason = reason;
+  music.gain.cancelScheduledValues(0); music.gain.setValueAtTime(0.0001, ac.currentTime);
+  killer.visible = true; if (G.kMode !== "burst") killer.position.set(G.x + 3, 0, 0); killer.position.x = Math.min(killer.position.x, G.x + 3.2); killer.rotation.y = Math.PI / 2;
+  sfx.scream(); flash(.8, "#ff0010"); G.shake = .35;
+  banner(reason, "COURS !", 2500, "#e3202c");
+}
+function startChase() {
+  G.phase = 3; G.side = false; G.spb = 60 / (SONGS[3].bpm * S.speed);
+  G.t0 = ac.currentTime + 4 * G.spb + .1; G.nextBeat = ac.currentTime + .1; G.beatIdx = -4;
+  buildChase(G.t0, G.spb);
+  G.x = 0; G.z = CZ0 + 4 * U; G.h = 0; G.y = 0; G.vy = 0; G.kd = 7; G.lives = 3; G.latV = 0; G.camX = null; G.camY = null; G.camRoll = 0; G.speedUpAt = 0; G.lookK = 0; G.lookScared = false;
+  music.gain.cancelScheduledValues(0); music.gain.setValueAtTime(1, ac.currentTime);
+  killer.visible = true;
+  $("roomName").textContent = "POURSUITE"; $("roomName").style.color = "#ff5a5a";
+  amb.color.set(0x6a7c80); amb.intensity = .85; scene.fog.density = .03;
+  soapLight.color.set(0xffd0c0);
+  $("hudLives").style.display = "flex"; G.crouch = false;
+  banner("COURS !", `Le savon court tout seul · appuie sur ${KA()} en passant sur une tache · attrape les flaques d'eau · esquive avec ◀ ▶ ▲ ▼ · maintiens ${device === "pad" ? "C" : "C"} pour te retourner`, 4200, "#ff4040");
+  G.camPos = new T.Vector3(0, 2.6, G.z + 6);
+}
+function endGame(win) {
+  state = "over"; G.phase = "over";
+  music.gain.cancelScheduledValues(0); music.gain.setTargetAtTime(0.0001, ac.currentTime, .05);
+  win ? sfx.win() : sfx.caught();
+  if (win) G.score += 5000;
+  G.score += Math.round(G.dist) * 10;
+  if (G.score > best) { best = G.score; try { localStorage.setItem("savon3d-best", String(best)); } catch (e) {} }
+  showBest();
+  $("endTitle").textContent = win ? "TU T'ES ÉCHAPPÉ" : "LE TUEUR T'A ATTRAPÉ"; $("endTitle").style.color = win ? "var(--beat)" : "var(--blood)";
+  $("endScore").textContent = G.score.toLocaleString("fr-FR");
+  const rows = [["Frottements sur le temps", G.onBeat], ["Taches nettoyées", `${G.cleaned} / ${G.totalStains}`], ["Combo max", "×" + G.maxCombo], ["Distance poursuite", Math.round(G.dist) + " m"], ["Bonus fuite", win ? "+ 5 000" : "0"], ["Meilleur score", best.toLocaleString("fr-FR")]];
+  $("endRows").innerHTML = rows.map(([a, b]) => `<span>${a}</span><span>${b}</span>`).join("");
+  setTimeout(() => { $("ovEnd").hidden = false; $("hud").hidden = true; }, 900);
+}
+
+// ---------------- rythme ----------------
+const now = () => ac.currentTime - S.offset / 1000;
+function beatDelta(t) { const p = (t - G.t0) / G.spb, n = Math.round(p); return { n, d: (p - n) * G.spb }; }
+const mult = () => 1 + Math.min(3, Math.floor(G.combo / 5) * .5);
+function layers() { if (G.phase === 3 || ac.currentTime < G.ultiUntil) return 3; return (G.combo >= 3) + (G.combo >= 8) + (G.combo >= 15); }
+function judge(t) { const w = S.window / 1000, { n, d } = beatDelta(t), a = Math.abs(d); return { n, d, ok: a <= w, perfect: a <= w * .45 }; }
+function addNoise(v) { if (now() < G.bubbleUntil) return; G.noise = Math.min(100, G.noise + v * S.noise); }
+function comboUp(perfect) {
+  G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); addUlti(perfect ? 6 : 4);
+  const names = { 3: "+ MÉLODIE", 8: "+ BASSE", 15: "+ BATTERIE" };
+  if (names[G.combo] && G.phase !== 3) { bigText("COMBO ×" + G.combo, "#f2c94c"); pop(names[G.combo], "#f2c94c"); const t = ac.currentTime; [659, 784, 988].forEach((f, k) => osc(t + k * .05, f, .15, "triangle", .07, sfxBus)); G.fovKick = 6; rumble(.5, 120); }
+  else if (G.combo % 10 === 0) { bigText("COMBO ×" + G.combo, "#f2c94c"); rumble(.4, 100); }
+}
+function comboBreak() { G.combo = 0; }
+
+// ---------------- actions ----------------
+function input(k) {
+  lastInput = performance.now();
+  if (k === "quit") { if (ON_BORNE) { location.href = "http://localhost:3000"; return; } if (state !== "title") toTitle(); return; }
+  if (state === "title") { if (k === "a" || k === "start") newGame(); return; }
+  if (state === "over") { if ((k === "a" || k === "start") && !$("ovEnd").hidden) newGame(); return; }
+  if (!G || G.phase === "trans") return;
+  const t = now();
+  if (G.phase === 3) return chaseInput(k, t);
+  if (k === "a" && G.radioOn && Math.abs(G.x - G.radioX) < 1.6 && Math.abs(G.y - 1.05) < .35) { G.radioOn = false; sfx.click(); pop("RADIO ÉTEINTE", "#bfe3ff"); G.radioDial.material.color.set(0x332211); return; }
+  if (k === "a") {
+    const s = nearStain();
+    if (!s) { pop("approche-toi d'une tache", "#8b95a6"); return; }
+    const j = judge(t);
+    if (j.ok) {
+      let dmg = j.perfect ? 1 : .75;
+      const foam = G.water >= 8;
+      if (!foam && G.phase !== 3) { s.hp -= .15; updateStain(s); sfx.dry(); pop("TROP SEC !", "#e8b878"); G.dryHintUntil = t + 4; G.shake = Math.max(G.shake, .05); rumble(.15, 50); burst(s.x, (s.y || 0) + .3, s.z, 6, 0xb89a80); return; }
+      if (foam) { G.water -= 8; dmg *= 2; sfx.foam(); burst(s.x, .3, s.z, 22, 0xffffff); for (const o of G.stains) if (o !== s && !o.done && Math.hypot(o.x - s.x, o.z - s.z) < 2.6) { o.hp -= dmg * .5; updateStain(o); } }
+      s.hp -= dmg; G.onBeat++; G.score += Math.round((j.perfect ? 100 : 60) * mult()); sfx.scrub(j.perfect);
+      pop(foam ? (j.perfect ? "MOUSSE ! PARFAIT" : "MOUSSE !") : (j.perfect ? "PARFAIT" : "BIEN"), j.perfect ? "#f2c94c" : "#bfe3ff");
+      burst(s.x, .2, s.z, j.perfect ? 10 : 6, 0xffffff); G.noise = Math.max(0, G.noise - 3);
+      G.fovKick = Math.max(G.fovKick, j.perfect ? 2.5 : 1.2); G.shake = Math.max(G.shake, j.perfect ? .07 : .04); G.lightBoost = j.perfect ? 1.2 : .6; rumble(j.perfect ? .35 : .2, 60);
+      if (foam) wave(s.x, s.z, 1.6, .35, 0xffffff);
+      updateStain(s); comboUp(j.perfect);
+    } else { s.hp -= .25; comboBreak(); sfx.squeak(); addNoise(G.crouch ? 7 : 15); pop(j.d < 0 ? "COUIC ! TROP TÔT" : "COUIC ! TROP TARD", "#ff9a3c"); G.shake = .08; rumble(.2, 80); updateStain(s); }
+    return;
+  }
+  if (k === "b") {
+    if (G.water < 25) { sfx.empty(); pop("PAS ASSEZ D'EAU : VA SUR UNE FLAQUE", "#5bb8ff"); return; }
+    G.water -= 25; G.bubbleUntil = t + G.spb * 8;
+    sfx.bubble(); pop("BULLE DE SILENCE", "#c9b4ff");
+  }
+}
+function finalLocked() { return G.phase === 2 && G.stage < 3; }
+function nearStain() {
+  let s = null, bd = 1e9;
+  for (const st of G.stains) { if (st.done || (st.final && finalLocked())) continue; const dx = Math.abs(st.x - G.x) - st.size * .4; if (dx < .75 && Math.abs((st.y || 0) - G.y) < .35 && dx < bd) { bd = dx; s = st; } }
+  return s;
+}
+function addUlti(v) { G.ulti = Math.min(100, G.ulti + v); if (G.ulti >= 100 && !G.inUlti && G.phase !== "trans") ulti(); }
+function updateStain(s) {
+  if (s.hp <= 0) return cleanStain(s);
+  const k = Math.max(.25, s.hp / s.max); s.mesh.scale.set(k, k, 1); s.mesh.material.opacity = .4 + .6 * k;
+}
+function cleanStain(s, silent) {
+  if (s.done) return; s.done = true; s.mesh.visible = false; s.ring.visible = false;
+  if (silent) return;
+  G.cleaned++; G.score += Math.round(250 * mult()); addUlti(10);
+  sfx.clean(); burst(s.x, .3, s.z, 40, 0xdff4ff); pop("TACHE NETTOYÉE  +" + Math.round(250 * mult()), "#ffffff"); wave(s.x, s.z, 3, .5, 0xbfe6ff); G.fovKick = Math.max(G.fovKick, 5); G.shake = Math.max(G.shake, .14); G.lightBoost = 2; rumble(.6, 150);
+  G.dirt++; dirtUpdate();
+  if (G.phase === 1 && !G.phase1Done && G.stains.filter((x) => x.room === 1).every((x) => x.done)) { G.phase1Done = true; openDoor(); }
+  if (s.final && G.phase === 2) { sfx.slam(); bustDoor(); flash(.4, "#ff0010"); rumble(1, 400); setTimeout(() => { if (G && G.phase === 2) startTransition("IL T'A TROUVÉ"); }, 700); }
+}
+function dirtUpdate() {
+  const p = Math.min(1, G.dirt / 20), c = new T.Color(0xf29ab4), mid = new T.Color(0xc4a08c), end = new T.Color(0x7d8758);
+  if (p < .5) c.lerp(mid, p / .5); else c.copy(mid).lerp(end, (p - .5) / .5);
+  const m = soap.userData.body.material; m.color.copy(c); m.emissive.set(p > .5 ? 0x080c03 : 0x2a0812); m.roughness = .35 + p * .5;
+  soap.userData.base = c.clone(); soap.userData.baseR = m.roughness;
+  const n = Math.floor(Math.max(0, p - .35) / .65 * soap.userData.spots.length); soap.userData.spots.forEach((s, i) => (s.visible = i < n));
+  G.soapState = p < .3 ? "PROPRE" : p < .65 ? "SALE" : "MOISI";
+}
+function ulti() {
+  if (G.ulti < 100 || G.inUlti) return;
+  G.inUlti = true; G.ulti = 0; G.ultiUntil = ac.currentTime + G.spb * 8; sfx.ulti(); flash(.95, "#ffffff"); G.shake = .6;
+  const t0 = ac.currentTime; noise(t0, 2.2, "highpass", 5000, .35, sfxBus); kick(t0, 1, sfxBus, 70, 25); kick(t0 + .15, .8, sfxBus, 60, 25);
+  bigText("GRAND BAIN !", "#ffffff"); G.fovKick = 16; G.lightBoost = 4; rumble(1, 700);
+  wave(G.x, G.z, 14, 1.1, 0xffffff); setTimeout(() => G && wave(G.x, G.z, 10, .9, 0xbfe6ff), 180); setTimeout(() => G && wave(G.x, G.z, 7, .7, 0xffffff), 360);
+  if (G.phase === 3) { for (const o of G.obs) if (!o.done && o.k <= beatDelta(now()).n + 8) { o.done = true; o.meshes.forEach((m) => (m.visible = false)); } G.kd = 8; }
+  else { for (const s of G.stains) if (!s.done && !s.final && Math.abs(s.x - G.x) < 14) { s.hp = 0; cleanStain(s); } G.noise = 0; }
+  burst(G.x, .5, G.z, 160, 0xffffff); G.inUlti = false;
+}
+function chaseInput(k, t) {
+  if (k === "a") {
+    const w = S.window / 1000 * 1.5;
+    const o = G.obs.find((o) => !o.done && o.type === "stain" && Math.abs((G.t0 + o.k * G.spb) - t) <= w && Math.abs(o.x - G.x) < 1.7);
+    if (o) { o.done = true; o.cleaned = true; o.meshes.forEach((m) => (m.visible = false)); G.onBeat++; G.score += Math.round(150 * mult()); sfx.scrub(true); sfx.clean(); pop("NETTOYÉ", "#f2c94c"); burst(o.x, .3, o.z, 16, 0xffffff); G.dirt++; dirtUpdate(); comboUp(true); }
+    else { comboBreak(); sfx.squeak(); pop("COUIC !", "#ff9a3c"); }
+    return;
+  }
+  if (k === "b") {
+    if (G.water < 25) { sfx.empty(); pop("PLUS D'EAU", "#5bb8ff"); return; }
+    G.water -= 25; G.slideUntil = t + .7; sfx.slide(); G.kd = Math.min(9, G.kd + 2.5); trail(7);
+    pop("TRAÎNÉE SAVONNEUSE · IL DÉRAPE", "#bfe6ff");
+  }
+}
+
+// ---------------- entrées ----------------
+const KMAP = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", KeyW: "up", KeyZ: "up", KeyS: "down", KeyA: "left", KeyQ: "left", KeyD: "right",
+  Space: "a", KeyF: "a", KeyK: "a", KeyE: "b", KeyG: "b", KeyL: "b", KeyR: "b", KeyH: "b", KeyC: "look", ShiftLeft: "look", ShiftRight: "look", Enter: "start", Escape: "quit" };
+let lastInput = performance.now();
+const ON_BORNE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && location.port === "3000";
+let device = "kb";
+const KA = () => (device === "pad" ? "A" : "ESPACE"), KB = () => (device === "pad" ? "B" : "E");
+function setDevice(d) { if (d === device) return; device = d; $("cueBtn").textContent = d === "pad" ? "A" : "ESP"; }
+function press(k, down) {
+  lastInput = performance.now();
+  if (k in keys) {
+    if (down && !keys[k] && G && state === "play") {
+      if (G.phase === 3) { if (k === "up") chaseJump(); if (k === "down") chaseSlide(); if (k === "look") { sfx.whoosh ? sfx.whoosh() : sfx.slide(); G.lookCount = (G.lookCount || 0) + 1; } }
+      else if ((G.phase === 1 || G.phase === 2) && k === "down" && G.v > 3.5) exploreSlide();
+      else if ((G.phase === 1 || G.phase === 2) && k === "up") sideJump();
+    }
+    keys[k] = down; return;
+  }
+  if (down) input(k);
+}
+window.addEventListener("keydown", (e) => { setDevice("kb"); if (e.target.closest && e.target.closest("form")) return; const k = KMAP[e.code]; if (!k) return; e.preventDefault(); if (e.repeat) return; press(k, true); });
+window.addEventListener("keyup", (e) => { const k = KMAP[e.code]; if (k && k in keys) keys[k] = false; });
+window.addEventListener("blur", () => { for (const k in keys) keys[k] = false; });
+document.querySelectorAll(".pad button[data-hold]").forEach((b) => { const k = b.dataset.hold; b.addEventListener("pointerdown", (e) => { e.preventDefault(); press(k, true); }); for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => (keys[k] = false)); });
+document.querySelectorAll(".pad button[data-k]").forEach((b) => b.addEventListener("pointerdown", (e) => { e.preventDefault(); input(b.dataset.k); }));
+$("btnPlay").addEventListener("click", (e) => { e.currentTarget.blur(); input("a"); });
+$("btnAgain").addEventListener("click", (e) => { e.currentTarget.blur(); if (state === "over") newGame(); });
+let padPrev = {};
+let lastPad = null;
+function rumble(strength, ms) {
+  try { if (lastPad && lastPad.vibrationActuator) lastPad.vibrationActuator.playEffect("dual-rumble", { duration: ms, strongMagnitude: strength, weakMagnitude: Math.min(1, strength * 1.2) }); } catch (e) {}
+  try { if (navigator.vibrate && matchMedia("(pointer: coarse)").matches) navigator.vibrate(ms); } catch (e) {}
+}
+function wave(x, z, max, dur, col) {
+  const m = new T.Mesh(new T.RingGeometry(.8, 1, 64), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: .85, depthWrite: false, side: T.DoubleSide }));
+  m.rotation.x = -Math.PI / 2; m.position.set(x, (G && G.side ? G.y : 0) + .08, z); world.add(m); G.waves.push({ m, t: 0, dur, max });
+}
+function bigText(txt, col) { const b = $("bigText"); b.textContent = txt; b.style.color = col || "#fff"; b.classList.remove("go"); void b.offsetWidth; b.classList.add("go"); }
+function pollPad() {
+  const ps = navigator.getGamepads ? navigator.getGamepads() : []; const p = ps && [...ps].find((x) => x); if (!p) return; lastPad = p;
+  const ax = p.axes[0] || 0, ay = p.axes[1] || 0, bt = (i) => !!(p.buttons[i] && p.buttons[i].pressed);
+  const cur = { left: ax < -.5 || bt(14), right: ax > .5 || bt(15), up: ay < -.5 || bt(12), down: ay > .5 || bt(13), a: bt(0), b: bt(1), look: bt(2), u: bt(3), start: bt(9), quit: bt(8) };
+  if (Object.values(cur).some(Boolean)) setDevice("pad");
+  for (const k in cur) { if (cur[k] !== !!padPrev[k]) { if (k in keys) press(k, cur[k]); else if (cur[k]) input(k); } }
+  padPrev = cur;
+}
+
+// ---------------- poursuite : mouvements ----------------
+function chaseJump() { if (G.y > .01) return; G.vy = 7; sfx.jump(); }
+function chaseSlide() {
+  const t = now(); if (t < G.slideUntil) return;
+  G.slideUntil = t + .6; sfx.slide(); slideCost(.025);
+}
+function slideCost(v) {
+  G.size = Math.max(.6, G.size - v); G.water = Math.max(0, G.water - 10); G.wetUntil = 0;
+}
+function trail(len) {
+  const f = fwd(G.h), tr = new T.Mesh(new T.PlaneGeometry(1.1, len), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0x99ccee, emissiveIntensity: .5, transparent: true, opacity: .6, depthWrite: false }));
+  tr.rotation.order = "YXZ"; tr.rotation.set(-Math.PI / 2, G.h, 0); tr.position.set(G.x - f.x * len / 2, .04, G.z - f.z * len / 2); world.add(tr);
+  G.trails.push({ m: tr, life: 4 });
+}
+function exploreSlide() {
+  const t = now(); if (t < G.slideUntil) return;
+  if (G.size <= .61) { pop("TROP USÉ POUR GLISSER", "#c9b08f"); return; }
+  const wet = t < G.wetUntil; let dur = .5, sp = 8;
+  if (wet) { dur *= 1.4; sp *= 1.25; }
+  slideCost(.04);
+  pop((wet ? "GLISSADE MOUILLÉE" : "GLISSADE") + " · − VOLUME · − EAU", "#bfe6ff");
+  G.slideUntil = t + dur; G.slideSpeed = sp; G.v = sp; G.vx = G.face * sp; sfx.slide();
+}
+function hurt(msg) {
+  if (S.god) { flash(.4, "#ff0010"); pop(msg, "#ff6060"); return; }
+  G.lives--; G.kd -= 2.2; comboBreak(); sfx.hit(); flash(.55, "#ff0010"); G.shake = .45; G.fovKick = -6; pop(msg, "#ff6060"); rumble(1, 300);
+}
+
+// ---------------- boucle ----------------
+const fwd = (h) => ({ x: -Math.sin(h), z: -Math.cos(h) });
+function collide() {
+  const r = .62;
+  for (let it = 0; it < 2; it++) for (const c of G.cols) {
+    if (!c.on) continue;
+    if (c.low && G.y > c.low - .05) continue;
+    if (c.under && (G.crouch || now() < G.slideUntil)) continue;
+    const px = Math.max(c.minX, Math.min(G.x, c.maxX)), pz = Math.max(c.minZ, Math.min(G.z, c.maxZ));
+    const dx = G.x - px, dz = G.z - pz, d = Math.hypot(dx, dz);
+    if (d < r) { if (d > 1e-4) { G.x = px + dx / d * r; G.z = pz + dz / d * r; } else { G.z += r; } }
+  }
+}
+let last = performance.now();
+function toTitle() {
+  if (PAUSED) { PAUSED = false; try { ac.resume(); } catch (e) {} }
+  state = "title"; if (ac) { music.gain.cancelScheduledValues(0); music.gain.setValueAtTime(0.0001, ac.currentTime); }
+  clearWorld(); G = null; idleBuilt = false; killer = null; parts.length = 0; scene.fog.density = .035; amb.intensity = .7; amb.color.set(0x6a7c80);
+  $("ovTitle").hidden = false; $("ovEnd").hidden = true; $("hud").hidden = true; $("vign").style.background = "none";
+}
+function frame() {
+  requestAnimationFrame(frame);
+  const nowMs = performance.now(), dt = Math.min(.05, (nowMs - last) / 1000); last = nowMs;
+  pollPad();
+  if (nowMs - lastInput > 60000) { if (ON_BORNE) location.href = "http://localhost:3000"; else if (state !== "title") toTitle(); }
+  if (!G) { idle(nowMs / 1000); return; }
+  const t = now();
+  // musique
+  if (G.phase === 1 || G.phase === 2 || G.phase === 3) {
+    while (G.nextBeat < ac.currentTime + .12) {
+      if (G.phase === 3 && G.beatIdx > 0 && G.beatIdx % 16 === 0) {
+        const base = SONGS[3].bpm * S.speed, bpm = Math.min(base + 60, base + 10 * (G.beatIdx / 16));
+        if (Math.abs(60 / bpm - G.spb) > 1e-4) { G.spb = 60 / bpm; G.t0 = G.nextBeat - G.beatIdx * G.spb; G.speedUpAt = G.nextBeat; }
+      }
+      if (G.beatIdx >= 0 || G.phase === 3) { if (state === "play") scheduleBeat(G.phase, Math.max(0, G.beatIdx), G.nextBeat, G.spb, G.beatIdx < 0 ? 0 : layers()); } G.nextBeat += G.spb; G.beatIdx++; }
+  }
+  const bd = G.phase === "trans" || G.phase === "over" ? { n: 0, d: 0 } : beatDelta(t);
+  const phase01 = (((t - G.t0) / G.spb) % 1 + 1) % 1;
+  if (bd.n !== G.lastBeatSeen && G.phase !== "trans") { G.lastBeatSeen = bd.n; onBeat(bd.n); }
+  if (state === "play" && !PAUSED) update(t, dt, phase01);
+  // rendu
+  const sb = soap.userData.body;
+  const bob = (G.phase === 3 ? .1 : .05) * Math.max(0, 1 - phase01 * 3);
+  soap.position.set(G.x, G.y + bob, G.z); soap.rotation.y = G.h;
+  const sl = t < G.slideUntil, cr = G.crouch && !sl, sz = G.size; soap.scale.set((sl ? 1.2 : cr ? 1.1 : 1) * sz, (sl ? .5 : cr ? .58 : 1) * sz, sz);
+  if (G.backDoor) { G.doorAng += (G.doorTarget - G.doorAng) * Math.min(1, dt * 1.5); G.backDoor.rotation.y = G.doorAng + (t < G.rattleUntil ? Math.sin(nowMs / 25) * .05 : 0);
+    const st = G.phase === 2 ? G.stage : 0; G.doorLight.color.set(st >= 2 ? 0xff3020 : 0xffa060); G.doorLight.intensity = (.9 + st * .35) * (t < G.signUntil && Math.random() < .3 ? .2 : 1); }
+  if ((G.phase === 1 || G.phase === 2) && killer && !(G.scareKind === "front" && G.scareUntil)) killerPose(t);
+  for (const pr of G.props || []) if (pr.fallen && pr.t < 1) { pr.t = Math.min(1, pr.t + dt * 3.5); pr.g.rotation.set(pr.t * Math.PI / 2, pr.dir, 0); pr.g.position.set(pr.x + Math.sin(pr.dir) * pr.t * .5, (pr.y || 0) * (1 - pr.t), pr.z + Math.cos(pr.dir) * pr.t * .5); }
+  for (const tr of G.trails) { tr.life -= dt; tr.m.material.opacity = Math.max(0, tr.life / 4 * .6); if (tr.life <= 0) { world.remove(tr.m); tr.m.geometry.dispose(); } }
+  G.trails = G.trails.filter((x) => x.life > 0);
+  if (killer && killer.visible) killer.children[3].position.y = 3.5 + Math.sin(nowMs / 400) * .03 + (G.phase === 3 ? Math.sin(nowMs / 37) * .015 * (G.lookK || 0) : 0);
+  waterVisuals(t, dt, nowMs / 1000, sl, cr, sz);
+  ring.position.set(G.x, G.y + .05, G.z); const rk = 1 + (1 - phase01) * 1.0; ring.scale.set(rk, rk, 1); ring.material.opacity = .25 + .6 * phase01;
+  bubbleMesh.visible = t < G.bubbleUntil; bubbleMesh.position.set(G.x, .4 + G.y, G.z);
+  const pulse = Math.max(0, 1 - phase01 * 4);
+  let li = .65 + .5 * pulse + G.lightBoost * .4; G.lightBoost = Math.max(0, G.lightBoost - dt * 4);
+  if (t < G.signUntil) li *= Math.random() < .15 ? .1 : (.6 + Math.random() * .4);
+  soapLight.intensity = li; soapLight.position.set(G.x, 3.4 + G.y, G.z + .8);
+  for (const s of G.stains) if (!s.done) { const k = 1 + .18 * pulse; s.ring.scale.set(k, k, 1); s.ring.material.opacity = .25 + .6 * pulse; s.mesh.material.emissiveIntensity = .2 + .6 * pulse; }
+  for (const o of G.obs) if (o.ring && !o.done) { const k = 1 + .15 * pulse; o.ring.scale.set(k, k, 1); }
+  // caméra : suit automatiquement derrière le savon
+  const f = fwd(G.h);
+  let back = G.phase === 3 ? 5.2 : 4.3, up = G.phase === 3 ? 2.5 : 2.2;
+  let tx = G.x - f.x * back, tz = G.z - f.z * back, ty = up;
+  let lx = G.x + f.x * 2.5, lz = G.z + f.z * 2.5, ly = .6;
+  if (G.phase === 1 || G.phase === 2) { const cx = clamp(G.x + G.face * 1.3, 5, 93); tx = cx; ty = 2.5 + G.y * .45; tz = 8.4; lx = cx; ly = 1.3 + G.y * .45; lz = -.6; }
+  if (G.phase === "trans" && G.side) { tx = G.x + 1.4; ty = 1.5; tz = 5.6; lx = killer.position.x - .5; ly = 2.2; lz = 0; }
+  else if (G.phase === "trans") { tx = G.x - f.x * 1.6; tz = G.z - f.z * 1.6; ty = .9; lx = killer.position.x; lz = killer.position.z; ly = 2.4; }
+  if (G.phase === 3 && t < G.t0 - G.spb) { tx = G.x; tz = G.z - 4; ty = 1.6; lx = G.x; lz = G.z + 6; ly = 2; }
+  const k = 1 - Math.pow(.0015, dt);
+  let roll = 0, fovRun = 0;
+  if (G.phase === 3 && t >= G.t0 - G.spb) {
+    // caméra de course : basse, juste derrière, qui suit en douceur, se balance à chaque pas et penche dans les esquives
+    const sp01 = clamp((U / G.spb - 7) / 3, 0, 1), ph = (t - G.t0) / G.spb, sl3 = t < G.slideUntil;
+    G.camX = (G.camX == null ? G.x : G.camX) + (G.x * .7 - (G.camX == null ? G.x : G.camX)) * (1 - Math.pow(.004, dt));
+    G.camY = (G.camY == null ? 1.9 : G.camY) + ((sl3 ? 1.35 : 1.9) + G.y * .55 - (G.camY == null ? 1.9 : G.camY)) * (1 - Math.pow(.002, dt));
+    const bobY = Math.abs(Math.sin(ph * Math.PI)) * (.07 + .06 * sp01), bobX = Math.sin(ph * Math.PI) * (.06 + .03 * sp01);
+    G.camPos.set(G.camX + bobX, G.camY + bobY, G.z + 4.3 - sp01 * .5);
+    lx = G.camX * .5 + G.x * .3; ly = .95 + G.y * .3 - (sl3 ? .25 : 0); lz = G.z - 9;
+    G.camRoll = (G.camRoll || 0) + ((-(G.latV || 0) * .018 + Math.sin(ph * Math.PI) * .008) - (G.camRoll || 0)) * (1 - Math.pow(.01, dt));
+    roll = G.camRoll; fovRun = 4 + sp01 * 12;
+    // se retourner : la caméra passe devant le savon et regarde derrière
+    G.lookK = (G.lookK || 0) + ((keys.look ? 1 : 0) - (G.lookK || 0)) * (1 - Math.pow(.0005, dt));
+    if (G.lookK > .001) {
+      const L = G.lookK, e = L * L * (3 - 2 * L);
+      const bx = G.camX * .8, by = 1.7 + G.y * .5 + bobY, bz = G.z - 1.5;
+      G.camPos.set(G.camPos.x + (bx - G.camPos.x) * e, G.camPos.y + (by - G.camPos.y) * e, G.camPos.z + (bz - G.camPos.z) * e);
+      // le point regardé tourne autour du savon (évite de passer à travers)
+      const ang = e * Math.PI, rr = 9;
+      lx = lx + (G.x * .4 - lx) * e + Math.sin(ang) * 2.5; ly = ly + (1.9 - ly) * e; lz = G.z - Math.cos(ang) * rr;
+      roll *= 1 - e; fovRun += e * 4;
+    }
+    for (const o of G.obs) { if (o.done && !o.lookHid) continue; const near = G.lookK > .3 && o.z < G.z && o.z > G.z - 3.5; if (near && !o.lookHid) { o.lookHid = true; o.meshes.forEach((m) => (m.userData.v = m.visible, m.visible = false)); } else if (!near && o.lookHid) { o.lookHid = false; if (!o.done || o.type !== "stain" && o.type !== "water") o.meshes.forEach((m) => (m.visible = m.userData.v)); } }
+  } else { G.camPos.x += (tx - G.camPos.x) * k; G.camPos.y += (ty - G.camPos.y) * k; G.camPos.z += (tz - G.camPos.z) * k; }
+  cam.position.copy(G.camPos);
+  if (G.shake > 0) { cam.position.x += (Math.random() - .5) * G.shake; cam.position.y += (Math.random() - .5) * G.shake; G.shake = Math.max(0, G.shake - dt * .8); }
+  cam.position.y += G.bump; G.bump *= .82;
+  G.fovRun = (G.fovRun || 0) + (fovRun - (G.fovRun || 0)) * Math.min(1, dt * 3);
+  cam.fov = (G.side ? 46 : 62) + G.fovRun + G.fovKick; G.fovKick *= Math.pow(.02, dt); cam.updateProjectionMatrix();
+  cam.lookAt(lx, ly, lz); if (roll) cam.rotateZ(roll);
+  for (const b of G.bills) b.rotation.y = Math.atan2(cam.position.x - b.position.x, cam.position.z - b.position.z);
+  const dark = t < G.darkUntil, flick = t < G.signUntil;
+  for (const b of G.bulbs) { let k2 = dark ? 0 : flick && Math.random() < .3 ? .15 : 1; if (b === G.bulbs[G.bulbs.length - 1] && G.phase === 2 && G.stage >= 2) k2 *= .7; b.l.intensity = b.base * k2; b.glow.material.color.copy(b.col).multiplyScalar(k2 ? 1 : .1); if (b.halo) { b.halo.material.opacity = .55 * k2; b.cone.material.opacity = .07 * k2; b.dust.material.opacity = .55 * k2; } }
+  dustTick(nowMs / 1000);
+  if (dark) soapLight.intensity *= .12;
+  if (G.door && G.door.visible) G.door.position.x = G.door.userData.bx + (t < G.knockUntil ? Math.sin(nowMs / 18) * .04 : 0);
+  if (G.endDoor && G.endDoor.visible) G.endDoor.position.x = G.endDoor.userData.bx + (t < G.rattleUntil ? Math.sin(nowMs / 22) * .05 : 0);
+  if (G.doorLight && G.phase === 2) { G.doorLight.color.set(G.stage >= 2 ? 0xff3020 : 0xffa060); }
+  if (G.scareUntil && t > G.scareUntil) { if (G.scareKind === "front" && G.phase === 1) killer.visible = false; if (G.mirrorFace) G.mirrorFace.visible = false; G.scareUntil = 0; }
+  for (const w of G.waves) { w.t += dt; const k = w.t / w.dur; const r = 1 + k * w.max; w.m.scale.set(r, r, 1); w.m.material.opacity = Math.max(0, .85 * (1 - k)); if (k >= 1) { world.remove(w.m); w.m.geometry.dispose(); } }
+  G.waves = G.waves.filter((w) => w.t < w.dur);
+  // particules
+  for (const p of parts) { if (p.life <= 0) continue; p.life -= dt; p.v.y -= 6 * dt; p.m.position.addScaledVector(p.v, dt); p.m.material.opacity = Math.max(0, p.life); if (p.life <= 0) { world.remove(p.m); p.m.geometry.dispose(); } }
+  for (let i = parts.length - 1; i >= 0; i--) if (parts[i].life <= 0) parts.splice(i, 1);
+  // vignette rouge selon la menace
+  let danger = G.phase === 3 ? clamp(1 - (G.kd - 1) / 7, 0, 1) : G.noise / 100 * .6;
+  if (G.phase === "trans") danger = 1;
+  $("vign").style.background = `radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 55%, rgba(170,0,12,${(danger * .6).toFixed(3)}) 100%)`;
+  hud(t, phase01);
+  let gl = 0;
+  if (G.scareUntil && t < G.scareUntil) gl = .15;
+  else if (G.miniGlitch && t < G.miniGlitch) gl = .3;
+  else if (G.phase === "trans") gl = .8;
+  else if (G.phase === 3) gl = clamp(1 - (G.kd - 1) / 3, 0, 1) * .25;
+  else gl = Math.max(0, G.noise / 100 - .9) * 1.5;
+  VHS.glitch += (gl - VHS.glitch) * Math.min(1, dt * 10);
+  osd(t);
+  grain();
+  present(scene, cam);
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// où se trouve le tueur dans le salon voisin
+function killerPose(t) {
+  const m = G.alertUntil ? "burst" : G.kMode;
+  if (m === "bpass") { const p = (t - G.passT0) / (7 * G.spb); if (p > 1) { G.kMode = ""; killer.visible = false; return; } killer.visible = true; killer.position.set(7 + 7 * p, 0, -5.3); killer.rotation.y = -Math.PI / 2; }
+  else if (m === "pass") { const p = (t - G.passT0) / (8 * G.spb); if (p > 1) { G.kMode = ""; killer.visible = false; return; } killer.visible = true; killer.position.set(73.5 + 8 * p, -.4, -6.4); killer.rotation.y = -Math.PI / 2; }
+  else if (m === "window") { killer.visible = true; killer.position.set(77.5, -.5, t < G.scareUntil && G.scareKind === "window" ? -4.1 : -4.9); killer.rotation.y = Math.PI; }
+  else if (m === "door") { killer.visible = false; }
+  else if (m === "burst") { killer.visible = true; }
+  else if (G.phase === 2) killer.visible = false;
+}
+function scare(kind) {
+  G.scareKind = kind; G.scareUntil = now() + (kind === "mirror" ? .6 : kind === "window" ? .9 : .45);
+  sfx.sting(); flash(.35, "#ffffff"); G.shake = Math.max(G.shake, .4); rumble(1, 250); G.fovKick = -8; camGlitch();
+  if (kind === "front") { killer.visible = true; killer.position.set(G.x + G.face * 2.4, 0, 1.2); killer.rotation.y = Math.PI; }
+  if (kind === "mirror") G.mirrorFace.visible = true;
+}
+const once = (k) => (G.fired[k] ? false : (G.fired[k] = true));
+function fear1(n) {
+  if (n === 12 && once("knock")) banner("", "… on a frappé à la porte ?", 2400);
+  if (n >= 12 && n <= 14) { sfx.knock(); G.knockUntil = now() + .25; }
+  if (n === 26 && once("steps")) banner("", "Des pas… juste au-dessus.", 2400);
+  if (n >= 26 && n <= 31) { sfx.stepFar(); burst(G.x + (Math.random() - .5) * 8, 3.8, -1, 6, 0x8a8a80); }
+  if (n === 34 && once("bpass")) { G.kMode = "bpass"; G.passT0 = now(); sfx.step(); camGlitch(); }
+  if (n === 42 && once("dark")) { G.darkUntil = now() + 3 * G.spb; sfx.click(); G.miniGlitch = now() + .3; }
+  if (n === 45 && once("front")) { sfx.click(); scare("front"); }
+  if (n === 58 && once("mirror")) scare("mirror");
+  if (n === 70 && once("tap")) { sfx.water(); banner("", "Le robinet s'est ouvert tout seul…", 2400); addWaterS(25.4, 1.1); }
+  if (n === LIMIT[1] && !G.phase1Done && once("late1")) {
+    banner("IL S'IMPATIENTE", "La porte s'ouvre. Va dans la cuisine.", 3000, "#ff4040"); G.signUntil = now() + 2;
+    for (const s of G.stains) if (s.room === 1 && !s.done) cleanStain(s, true);
+    G.phase1Done = true; openDoor(true); sfx.slam(); flash(.3, "#ff0010");
+  }
+}
+const LIMIT = { 1: 100, 2: 150 };
+function onBeat(n) {
+  if (G.phase === 1 && n >= 0) fear1(n);
+  if (G.phase === 2 && n === 20 && once("radio")) { G.radioOn = true; G.radioDial.material.color.set(0xffb040); banner("", "La radio s'est allumée toute seule… éteins-la vite !", 2800); }
+  if (G.phase === 2 && G.radioOn) { sfx.radio(n); addNoise(3.5); }
+  if (G.phase === 1 || G.phase === 2 || G.phase === 3) { G.bump = n % 4 === 0 ? .06 : .03; }
+  if (G.phase === 2) {
+    G.phaseBeats = n;
+    const reg = G.stains.filter((s) => s.room === 2 && !s.final), f = reg.filter((s) => s.done).length / reg.length;
+    const stage = f >= 1 ? 3 : f >= .5 ? 2 : f >= .2 ? 1 : 0;
+    if (stage > G.stage) {
+      G.stage = stage;
+      if (stage === 1) { banner("", "… quelque chose bouge dans la pièce d'à côté. Regarde par la fenêtre …", 3000); G.kMode = "pass"; G.passT0 = now(); sfx.step(); }
+      if (stage === 2) { banner("IL TE REGARDE", "Il est derrière la fenêtre", 2600, "#ff4040"); G.kMode = "window"; scare("window"); }
+      if (stage === 3) { banner("TOUT EST PROPRE… OU PRESQUE", "Une dernière flaque, tout au fond, devant la porte. Il est juste derrière. Nettoie-la… et cours.", 3800, "#ff4040"); G.kMode = "door"; G.rattleUntil = now() + 1.5; sfx.door(); flash(.25, "#ff0010"); rumble(.6, 300); }
+    }
+    if (stage === 1 && !G.kMode && n % 12 === 6) { G.kMode = "pass"; G.passT0 = now(); }
+    if (stage === 3 && n % 8 === 0) { G.rattleUntil = now() + .7; sfx.door(); }
+    if (stage === 1 && n % 4 === 0) { sfx.step(); if (Math.random() < .5) G.signUntil = now() + G.spb * 2; if (Math.random() < .3) G.rattleUntil = now() + .8; }
+    if (stage >= 2) { if (n % 4 === 2) sfx.breath(); if (n % 2 === 0) sfx.step(); if (Math.random() < .25) G.signUntil = now() + G.spb * 1.5; }
+    if (G.alertUntil) sfx.step();
+    if (n >= LIMIT[2]) startTransition("IL T'A TROUVÉ");
+  }
+  if (G.phase === 3 && n >= 0) { G.kd = Math.min(8, G.kd + .12); if (G.kd < 4 && n % 2 === 0) sfx.step(); }
+}
+function update(t, dt, ph) {
+  if (G.phase === "trans") { if (ac.currentTime >= G.transUntil) startChase(); return; }
+  if (G.phase === 1 || G.phase === 2) {
+    const sliding = t < G.slideUntil, dirIn = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (dirIn && !sliding) G.face = dirIn;
+    G.h = G.face > 0 ? -Math.PI / 2 : Math.PI / 2;
+    G.crouch = keys.down && !sliding;
+    let target = 0;
+    if (sliding) target = G.face * G.slideSpeed;
+    else if (dirIn) { G.holdUp += dt; target = dirIn * (G.crouch ? 1.6 : G.holdUp > .5 ? 6.2 : 3.4); } else G.holdUp = 0;
+    G.vx += (target - G.vx) * Math.min(1, dt * (sliding ? 2.5 : 9)); G.v = Math.abs(G.vx);
+    sidePhysics(dt, sliding);
+    for (const pr of G.props || []) { if (pr.fallen) continue; if (Math.abs(pr.x - G.x) < pr.r + .5 && Math.abs((pr.y || 0) - G.y) < .4 && !(G.crouch && G.v < 2.2)) knock(pr); }
+    const running = G.v > 5 && !sliding;
+    G.hidden = G.crouch && G.y < .1 && G.hides.some((h) => G.x > h.x1 && G.x < h.x2);
+    if (running && G.phase === 2) addNoise(5 * dt); else if (running) addNoise(3 * dt);
+    let decay = (now() < G.bubbleUntil ? 14 : G.phase === 2 ? 1.5 : 4) * (G.hidden ? 3 : G.crouch ? 1.6 : 1);
+    if (G.alertUntil) decay = now() < G.bubbleUntil || G.hidden ? 22 : G.crouch ? 13 : 0;
+    G.noise = Math.max(0, G.noise - decay * dt);
+    // eau
+    let onWater = false; for (const w of G.waters) if (Math.abs(w.x - G.x) < .85 && Math.abs((w.y || 0) - G.y) < .3) onWater = true;
+    if (onWater && !G.onWater && G.water < 95) { sfx.glug(); G.gulp = 1; pop("GLOU GLOU !", "#7cc8ff"); burst(G.x, G.y + .3, 0, 18, 0x7cc8ff); wave(G.x, 0, 1.8, .45, 0x7cc8ff); rumble(.3, 90); G.lightBoost = 1; G.fullSaid = false; }
+    if (onWater && G.water < 100) { G.water = Math.min(100, G.water + 45 * dt); G.waterSfx -= dt; if (G.waterSfx <= 0) { sfx.drip(); G.waterSfx = .18; } if (G.water >= 100 && !G.fullSaid) { G.fullSaid = true; sfx.full(); pop("PLEIN D'EAU !", "#bfe8ff"); G.gulp = .7; } }
+    G.onWater = onWater; if (onWater) G.wetUntil = t + 2.5;
+    if (G.phase === 1 && G.phase1Done && G.x > 40.2) startPhase(2);
+    if (G.phase === 1) G.noise = Math.min(G.noise, 90);
+    else if (G.noise >= 99 && !G.alertUntil) {
+      G.alertUntil = t + G.spb * 2; flash(.4, "#ff0010"); sfx.slam(); rumble(1, 400);
+      bustDoor(); banner("IL T'A ENTENDU", "", 1600, "#ff4040");
+    }
+    if (G.alertUntil && t > G.alertUntil) { G.alertUntil = 0; return startTransition("IL ARRIVE"); }
+    return;
+  }
+  if (G.phase === 3) {
+    if (G.speedUpAt && t >= G.speedUpAt) { G.speedUpAt = 0; pop("PLUS VITE !", "#ff5a5a"); G.fovKick = 7; rumble(.4, 120); G.miniGlitch = t + .15; }
+    const p = (t - G.t0) / G.spb;
+    G.z = CZ0 - Math.max(-4, p) * U + 0;
+    G.z = Math.min(CZ0 + 4 * U, G.z);
+    G.dist = Math.max(0, p) * U;
+    const sx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0), sp01 = clamp((U / G.spb - 7) / 3, 0, 1);
+    G.latV = (G.latV || 0) + (sx * (7.5 + 2.5 * sp01) - (G.latV || 0)) * Math.min(1, dt * 12);
+    G.x = clamp(G.x + G.latV * dt, -2.8, 2.8); if (Math.abs(G.x) >= 2.8) G.latV = 0; G.h = -G.latV * .035;
+    G.vy -= 24 * dt; G.y = Math.max(0, G.y + G.vy * dt); if (G.y === 0) G.vy = 0;
+    const sliding = t < G.slideUntil;
+    for (const o of G.obs) {
+      if (o.done || G.z > o.z) continue;
+      o.done = true;
+      if (o.type === "low") { if (G.y > .45) { G.score += Math.round(80 * mult()); comboUp(true); pop("SAUT", "#bfe3ff"); } else hurt("AÏE"); }
+      if (o.type === "high") { if (sliding) { G.score += Math.round(80 * mult()); comboUp(true); pop("GLISSE", "#bfe3ff"); } else hurt("AÏE"); }
+      if (o.type === "left") { if (G.x > .9) { G.score += 50; } else hurt("AÏE"); }
+      if (o.type === "right") { if (G.x < -.9) { G.score += 50; } else hurt("AÏE"); }
+      if (o.type === "doors") { if (Math.abs(G.x - o.good) < .95) { G.score += Math.round(200 * mult()); comboUp(true); pop("BONNE PORTE", "#f2c94c"); } else hurt("MAUVAISE PORTE"); }
+      if (o.type === "water") { if (Math.abs(G.x - o.x) < 1.2) { G.water = Math.min(100, G.water + 45); sfx.drip(); pop("+ EAU", "#5bb8ff"); o.meshes.forEach((m) => (m.visible = false)); } }
+      if (o.type === "stain" && !o.cleaned) {
+        G.water = Math.max(0, G.water - 25); comboBreak(); sfx.squeak();
+        pop(G.water > 0 ? "TACHE RATÉE : TU PERDS DE LA MOUSSE" : "PLUS DE MOUSSE : PLUS DE POUVOIR", "#ff9a3c");
+      }
+    }
+    const kph = (t - G.t0) / G.spb, kb = Math.abs(Math.sin(kph * Math.PI));
+    killer.position.set(G.x * .6 + Math.sin(kph * Math.PI) * .12, kb * .18, G.z + G.kd); killer.rotation.set(-.22, Math.sin(kph * Math.PI) * .06, Math.sin(kph * Math.PI) * .07);
+    const ch = killer.children; ch[4].rotation.x = -.12 + Math.sin(kph * Math.PI) * .55; ch[7].rotation.x = -.12 - Math.sin(kph * Math.PI) * .55;
+    ch[3].rotation.z = Math.sin(t * 9) * .08 * (G.lookK || 0);
+    const lk = G.lookK || 0;
+    killLight.intensity = clamp(1.6 - G.kd * .15, 0, 1.6) + lk * 1.4; killLight.position.set(G.x * .6, 2.4, G.z + Math.max(1.2, G.kd * .55));
+    if (lk > .5 && !G.lookScared && G.kd < 4) { G.lookScared = true; sfx.sting(); G.shake = Math.max(G.shake, .2); G.miniGlitch = t + .2; }
+    if (lk < .1) G.lookScared = false;
+    if (G.lives <= 0 || G.kd <= 0) { if (S.god) { G.lives = Math.max(1, G.lives); G.kd = 3; } else return endGame(false); }
+    if (p > G.chaseLen + 1) { G.escaped = true; endGame(true); }
+  }
+}
+function hud(t, ph) {
+  $("score").textContent = G.score.toLocaleString("fr-FR");
+  $("combo").textContent = `COMBO ×${G.combo} · MULT ×${mult().toFixed(1)}`; $("combo").style.color = G.combo >= 8 ? "#f2c94c" : "#c9b98f";
+  const room = G.phase === 3 ? null : (G.x < 39 ? 1 : 2);
+  if (room) { const st = G.stains.filter((s) => s.room === room), dn = st.filter((s) => s.done).length; $("roomInfo").textContent = `PROPRETÉ ${Math.round(dn / st.length * 100)} % · ${dn}/${st.length} TACHES`; }
+  else if (G.phase === 3) $("roomInfo").textContent = `DISTANCE ${Math.round(G.dist)} M · SORTIE ${Math.max(0, Math.round(G.chaseLen * U - G.dist))} M`;
+  const bpmv = G.phase === 3 ? 60 / G.spb / S.speed : G.phase === 2 ? SONGS[2].bpm : SONGS[1].bpm;
+  $("bpm").textContent = `MUSIQUE ${G.phase === 3 ? 3 : G.phase === 2 ? 2 : 1} · ${Math.round(bpmv * S.speed)} BPM · COUCHES ${layers()}/3`;
+  const n = beatDelta(t).n, ds = $("dots").children; for (let i = 0; i < 4; i++) ds[i].classList.toggle("on", ((n % 4) + 4) % 4 === i && ph < .35);
+  const lim = LIMIT[G.phase]; const tl = lim ? Math.max(0, 1 - beatDelta(t).n / lim) : 0; $("gTime").style.width = (tl * 100) + "%"; $("lTime").parentElement.style.opacity = lim ? 1 : .3;
+  $("gWater").style.width = G.water + "%"; $("gNoise").style.width = G.noise + "%"; $("gUlti").style.width = G.ulti + "%";
+  $("lUlti").textContent = "ULTI"; $("lUlti").style.color = G.ulti >= 100 ? "#fff" : "";
+  $("lNoise").style.color = G.noise > 70 ? "#ff6a3c" : ""; $("lNoise").parentElement.style.opacity = G.phase === 3 ? .3 : 1;
+  const lv = $("hudLives").querySelectorAll(".l"); lv.forEach((e, i) => e.classList.toggle("off", i >= G.lives));
+  $("killDist").textContent = `TUEUR À ${Math.max(0, G.kd).toFixed(1)} M`;
+  let hint = "";
+  if (G.phase === 1 || G.phase === 2) {
+    const near = nearStain();
+    if (G.alertUntil) hint = "IL ARRIVE…";
+    else if (G.phase === 2 && finalLocked() && !G.alertUntil && Math.abs(G.x - G.finalX) < 2.6) hint = "LA GRANDE FLAQUE… NETTOIE D'ABORD TOUT LE RESTE";
+    else if (near && near.final) hint = `${KA()} · LA GRANDE FLAQUE : QUAND ELLE PART, COURS`;
+    else if (G.radioOn && Math.abs(G.x - G.radioX) < 1.6 && Math.abs(G.y - 1.05) < .35) hint = `${KA()} · ÉTEINS LA RADIO`;
+    else if (G.radioOn) hint = "LA RADIO FAIT DU BRUIT · ▲ MONTE L'ÉTEINDRE";
+    else if (near && G.water < 8) { const w = nearestWater(); hint = "TROP SEC · VA TE MOUILLER DANS LA FLAQUE " + (w && w.x < G.x ? "◀" : "▶"); }
+    else if (near) hint = `${KA()} · FROTTE SUR LE TEMPS${G.water >= 8 ? " · MOUSSE ACTIVE" : ""}  (${Math.max(0, Math.ceil(near.hp))} restants)`;
+    else if (G.phase === 2 && !G.crouch && (G.props || []).some((pr) => !pr.fallen && Math.hypot(pr.x - G.x, pr.z - G.z) < 1.8)) hint = "OBJET FRAGILE · ▼ BAISSE-TOI OU ▲ SAUTE PAR-DESSUS";
+    else if (G.onWater) hint = G.water >= 100 ? "PLEIN D'EAU · VA FROTTER LES TACHES" : "LE SAVON BOIT…";
+    else if (G.phase === 2 && G.noise > 65 && t >= G.bubbleUntil) hint = `TROP DE BRUIT · ${KB()} BULLE DE SILENCE`;
+    else if (t < G.bubbleUntil) hint = "BULLE DE SILENCE ACTIVE";
+    else if (G.hidden) hint = "CACHÉ SOUS LA TABLE · LE BRUIT BAISSE";
+    else if (G.water < 8) { const w = nearestWater(); hint = "SAVON SEC · VA DANS LA FLAQUE " + (w && w.x < G.x ? "◀" : "▶"); }
+    else if (G.phase === 1 && G.phase1Done) hint = "LA PORTE EST OUVERTE ▶";
+    else if (G.ceils.some((c) => Math.abs(G.x - (c.x1 + c.x2) / 2) < 2.6) && G.y < .1 && !G.crouch && !G.hides.some((h) => G.x > h.x1 - 1 && G.x < h.x2 + 1)) hint = "▼ BAISSE-TOI POUR PASSER DESSOUS";
+  } else if (G.phase === 3) {
+    if (t < G.t0) hint = "PRÊT…";
+    else { const n = beatDelta(t).n, nx = G.obs.find((o) => !o.done && o.k >= n && o.k <= n + 2);
+      if (nx) hint = { low: "▲ SAUTE", high: "▼ GLISSE", left: "▶ À DROITE", right: "◀ À GAUCHE", doors: "PRENDS LA PORTE ÉCLAIRÉE", stain: `${KA()} SUR LA TACHE`, water: "PRENDS L'EAU" }[nx.type]; }
+  }
+  $("hint").textContent = hint;
+  let cue = false;
+  if (G.phase === 1 || G.phase === 2) cue = !!nearStain() && !G.alertUntil;
+  else if (G.phase === 3 && t >= G.t0) { const n = beatDelta(t).n; cue = G.obs.some((o) => !o.done && o.type === "stain" && o.k >= n && o.k <= n + 2); }
+  $("cue").hidden = !cue;
+  if (cue) { const sc = 1 + 1.4 * (1 - ph); $("cueRing").style.transform = `scale(${sc.toFixed(3)})`; $("cueRing").style.opacity = (.35 + .65 * ph).toFixed(2); const on = ph < .16 || ph > .94; $("cueBtn").classList.toggle("on", on); $("cueLbl").style.opacity = on ? 1 : 0; }
+}
+let bannerTimer = 0;
+function banner(title, sub, ms, color) { const b = $("banner"); b.innerHTML = (title ? `<span style="color:${color || "#fff"}">${title}</span>` : "") + (sub ? `<small>${sub}</small>` : ""); b.style.opacity = 1; clearTimeout(bannerTimer); bannerTimer = setTimeout(() => (b.style.opacity = 0), ms); }
+function pop(text, color) { const p = $("pop"); p.textContent = text; p.style.color = color; p.classList.remove("go"); void p.offsetWidth; p.classList.add("go"); }
+let flashT = 0;
+function flash(a, col) { const f = $("flash"); f.style.background = col; f.style.transition = "none"; f.style.opacity = a; void f.offsetWidth; f.style.transition = "opacity .45s ease-out"; f.style.opacity = 0; }
+function burst(x, y, z, n, col) {
+  for (let i = 0; i < n; i++) { const m = new T.Mesh(new T.SphereGeometry(.05 + Math.random() * .1, 8, 6), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 1 })); m.position.set(x, y, z); world.add(m);
+    parts.push({ m, v: new T.Vector3((Math.random() - .5) * 4, 2 + Math.random() * 3, (Math.random() - .5) * 4), life: .7 + Math.random() * .5 }); }
+}
+// écran d'attente : la salle de bain vide, caméra qui tourne
+const gctx = $("grain").getContext("2d"), gimg = gctx.createImageData(320, 180); let gfr = 0;
+function grain() { if (gfr++ % 2) return; const d = gimg.data; for (let i = 0; i < d.length; i += 4) { const v = Math.random() * 255; d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; } gctx.putImageData(gimg, 0, 0); }
+let idleBuilt = false;
+function idle(ts) {
+  if (!idleBuilt) { idleBuilt = true; G = { cols: [], stains: [], waters: [] }; buildHouse(); window.__idleG = G; const s = makeSoap(); s.position.set(10, 0, 0); s.rotation.y = -Math.PI / 2; world.add(s); G = null; }
+  const ix = 14 + Math.sin(ts * .08) * 10; cam.fov = 46; cam.updateProjectionMatrix(); cam.position.set(ix, 2.5, 8.4); cam.lookAt(ix, 1.3, -.6);
+  if (window.__idleG) for (const b of window.__idleG.bills) b.rotation.y = Math.atan2(cam.position.x - b.position.x, cam.position.z - b.position.z);
+  grain();
+  soapLight.position.set(10, 2.6, 1); soapLight.intensity = 1.3 + .5 * Math.max(0, Math.sin(ts * 5));
+  dustTick(ts); VHS.glitch *= .9; osd(0);
+  present(scene, cam);
+}
+
+// ---------------- eau : lisible sur le savon et dans le décor ----------------
+function dropTexture() {
+  const c = document.createElement("canvas"); c.width = 64; c.height = 84; const tx = new T.CanvasTexture(c); tx.userData = { c, key: "" }; return tx;
+}
+function drawDrop(tx, level, dry, blink) {
+  const key = Math.round(level * 20) + (dry ? (blink ? "b" : "d") : "");
+  if (tx.userData.key === key) return; tx.userData.key = key;
+  const g = tx.userData.c.getContext("2d"); g.clearRect(0, 0, 64, 84);
+  const path = () => { g.beginPath(); g.moveTo(32, 4); g.bezierCurveTo(36, 22, 58, 40, 58, 56); g.arc(32, 56, 26, 0, Math.PI); g.bezierCurveTo(6, 40, 28, 22, 32, 4); g.closePath(); };
+  path(); g.fillStyle = "rgba(10,20,30,.55)"; g.fill();
+  g.save(); path(); g.clip(); const top = 82 - level * 78; g.fillStyle = "#4fb2ff"; g.fillRect(0, top, 64, 84); g.fillStyle = "rgba(255,255,255,.45)"; g.fillRect(0, top, 64, 4); g.restore();
+  path(); g.lineWidth = 5; g.strokeStyle = dry ? (blink ? "#ff5a3c" : "#e8b878") : "#dff2ff"; g.stroke();
+  tx.needsUpdate = true;
+}
+let soapDrop = null, beacon = null;
+function nearestWater() { let b = null, bd = 1e9; for (const w of G.waters || []) { if (w.y == null) continue; const d = Math.abs(w.x - G.x) + Math.abs(w.y - G.y) * 2; if (d < bd) { bd = d; b = w; } } return b; }
+function waterVisuals(t, dt, ts, sl, cr, sz) {
+  const ud = soap.userData, wv = G.water / 100, dryNow = G.water < 8 ? 1 : 0;
+  G.dryK = (G.dryK || 0) + (dryNow - (G.dryK || 0)) * Math.min(1, dt * 4);
+  G.gulp = Math.max(0, (G.gulp || 0) - dt * 2.2);
+  // le savon : terne et craquelé à sec, brillant et gonflé quand il est mouillé
+  const m = ud.body.material;
+  m.color.copy(ud.base).lerp(DRYC, G.dryK * .75); m.roughness = Math.min(1, ud.baseR + G.dryK * .5 - wv * .15);
+  ud.shine.material.opacity = Math.max(0, .12 + .38 * Math.min(1, wv * 1.6) - .12 * G.dryK + G.gulp * .4);
+  for (const c of ud.cracks) c.visible = G.dryK > .5;
+  const swell = .84 + .16 * Math.min(1, wv * 1.5), g2 = Math.sin(G.gulp * Math.PI) * .22;
+  soap.scale.x *= swell * (1 + g2 * .5); soap.scale.z *= swell; soap.scale.y *= swell * (1 + g2);
+  // la goutte au-dessus du savon = la jauge d'eau
+  if (!soapDrop) { soapDrop = new T.Sprite(new T.SpriteMaterial({ map: dropTexture(), transparent: true, depthTest: false })); soapDrop.renderOrder = 10; soapDrop.scale.set(.42, .55, 1); }
+  if (soapDrop.parent !== world) world.add(soapDrop);
+  const blink = dryNow && Math.floor(ts * 3) % 2 === 0;
+  drawDrop(soapDrop.material.map, wv, dryNow, blink);
+  soapDrop.position.set(G.x, G.y + (G.phase === 3 ? .95 : 1.25) + G.gulp * .15, G.z); const ds = G.phase === 3 ? .7 : 1; soapDrop.scale.set(.42 * ds, .55 * ds, 1);
+  soapDrop.visible = G.phase !== "trans";
+  // les flaques : reflets, goutte qui tombe du plafond, ronds dans l'eau
+  for (const w of G.waters) {
+    if (!w.drop) continue;
+    w.mesh.material.emissiveIntensity = .8 + .35 * Math.sin(ts * 2.6 + w.x);
+    w.shine.material.opacity = .12 + .12 * Math.sin(ts * 4 + w.x * 2);
+    const per = 1.6, ph = ((ts + w.ph) % per) / per, h = 3.6 - w.y;
+    w.drop.position.set(w.x + .1, w.y + Math.max(0, h * (1 - ph * ph * 1.4)), -.1); w.drop.visible = ph * ph * 1.4 < 1;
+    if (!w.drop.visible && !w.splashed) { w.splashed = true; const r = new T.Mesh(new T.RingGeometry(.85, 1, 40), new T.MeshBasicMaterial({ color: 0xcfeeff, transparent: true, opacity: .7, depthWrite: false })); r.rotation.x = -Math.PI / 2; r.position.set(w.x + .1, w.y + .05, -.1); r.scale.set(.1, .1, 1); world.add(r); w.rip.push({ r, k: 0 }); }
+    if (w.drop.visible) w.splashed = false;
+    for (const q of w.rip) { q.k += dt * 1.4; const sc = .1 + q.k * .6; q.r.scale.set(sc, sc, 1); q.r.material.opacity = Math.max(0, .7 * (1 - q.k)); if (q.k >= 1) { world.remove(q.r); q.r.geometry.dispose(); } }
+    w.rip = w.rip.filter((q) => q.k < 1);
+  }
+  // quand l'eau est basse : une goutte rebondit au-dessus de la flaque la plus proche, une flèche si elle est hors de l'écran
+  const arrow = $("waterArrow"); arrow.className = "";
+  if (!beacon) { beacon = new T.Sprite(new T.SpriteMaterial({ map: dropTexture(), transparent: true, depthTest: false })); beacon.renderOrder = 10; drawDrop(beacon.material.map, 1, false, false); }
+  if (beacon.parent !== world) world.add(beacon);
+  const low = (G.phase === 1 || G.phase === 2) && (G.water < 30 || t < (G.dryHintUntil || 0)) && !G.onWater;
+  const nw = low ? nearestWater() : null;
+  beacon.visible = !!nw;
+  if (nw) {
+    const b = Math.abs(Math.sin(ts * 4)); beacon.position.set(nw.x, nw.y + .9 + b * .45, -.1); const k = .55 + .08 * (1 - b); beacon.scale.set(k * .75, k, 1);
+    const v = new T.Vector3(nw.x, nw.y + .5, -.1).project(cam);
+    if (v.x < -.95) { arrow.className = "l"; $("waterArrowTxt").textContent = "◀ EAU"; } else if (v.x > .95) { arrow.className = "r"; $("waterArrowTxt").textContent = "EAU ▶"; }
+  }
+}
+function dustTick(ts) {
+  for (const d of DUST) { if (!d.dust.parent) continue; const a = d.dust.geometry.attributes.position, arr = a.array;
+    for (let i = 0; i < d.seed.length; i++) { const q = d.seed[i]; let yy = (q.yy - ts * q.sp) % d.y; if (yy < 0) yy += d.y; const rr = Math.min(q.rr, .1 + 1.7 * (1 - yy / d.y));
+      arr[i * 3] = d.x + Math.cos(q.a + ts * .1) * rr + Math.sin(ts * .7 + q.ph) * .05; arr[i * 3 + 1] = yy; arr[i * 3 + 2] = d.z + Math.sin(q.a + ts * .1) * rr; }
+    a.needsUpdate = true; }
+  for (let i = DUST.length - 1; i >= 0; i--) if (!DUST[i].dust.parent) DUST.splice(i, 1);
+}
+// affichage magnétoscope
+const OSD_DATE = "NOV. 26 1998";
+function osd(t) {
+  const o = $("osd"); if (!o) return;
+  const el = G && G.startWall ? (performance.now() - G.startWall) / 1000 : performance.now() / 1000 % 3600;
+  const hh = Math.floor(el / 3600), mm = Math.floor(el / 60) % 60, ss = Math.floor(el) % 60;
+  $("osdTime").textContent = `SP ${hh}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+  const p = $("osdPlay");
+  const txt = PAUSED ? "PAUSE ❚❚" : !G ? "PLAY ▶" : G.phase === 3 ? "● REC" : G.phase === "trans" ? "TRACKING" : "PLAY ▶";
+  if (p.textContent !== txt) p.textContent = txt;
+  p.classList.toggle("rec", txt === "● REC");
+  $("osdDate").textContent = OSD_DATE + "  " + (G && G.phase === 3 ? "04:06 AM" : G && G.phase === 2 ? "03:47 AM" : "03:12 AM");
+}
+function togglePause() {
+  if (!G || state !== "play") return;
+  PAUSED = !PAUSED;
+  try { PAUSED ? ac.suspend() : ac.resume(); } catch (e) {}
+  if (!PAUSED) last = performance.now();
+}
+window.addEventListener("keydown", (e) => {
+  if (e.target.closest && e.target.closest("form")) return;
+  if (e.code === "KeyP") { e.preventDefault(); togglePause(); }
+  else if (e.code === "KeyI") { e.preventDefault(); $("screen").classList.toggle("photo"); }
+  else if (e.code === "KeyV") { e.preventDefault(); VHS.on = !VHS.on; S.vhs = VHS.on; saveS(); $("screen").classList.toggle("novhs", !VHS.on); }
+});
+$("screen").classList.toggle("novhs", !VHS.on);
+requestAnimationFrame(frame);
+})();
+</script>
+
+</html>
