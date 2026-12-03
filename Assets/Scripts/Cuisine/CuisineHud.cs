@@ -192,7 +192,7 @@ namespace Cuisine
             flash.enabled = flashA > .005f;
             float danger = g.phase == CuisineGame.Phase.Play ? g.noise / 100f * .6f : g.phase == CuisineGame.Phase.Wait ? 0 : 1;
             vignette.color = new Color(170 / 255f, 0, 12 / 255f, danger * .6f);
-            vignette.enabled = danger > .01f;
+            vignette.enabled = danger > .01f && !PerfDebug.CutVignette;
 
             // écran de fin
             if (endShowAt > 0 && Time.time >= endShowAt)

@@ -23,7 +23,7 @@ namespace Cuisine
         {
             glowMat.SetColor("_BaseColor", c * Mathf.Max(.1f, k));
             var h = c; h.a = haloCol.a * k; haloMat.SetColor("_BaseColor", h);
-            halo.enabled = k > .01f;
+            halo.enabled = k > .01f && !PerfDebug.CutHalo;
         }
     }
 }
