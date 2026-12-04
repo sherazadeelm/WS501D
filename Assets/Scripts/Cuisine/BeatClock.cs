@@ -23,6 +23,14 @@ namespace Cuisine
 
         public void StartAt(double delay) { T0 = AudioSettings.dspTime + delay; }
 
+        // change le tempo en gardant le numéro du temps en cours (T0 est recalé : les temps déjà joués ne bougent pas)
+        public void SetSpeed(double t, float newSpeed)
+        {
+            double p = (t - T0) / Spb;
+            speed = newSpeed;
+            T0 = t - p * Spb;
+        }
+
         // dspTime n'avance que par blocs : on l'extrapole avec l'horloge temps réel entre deux blocs.
         public double DspNow
         {

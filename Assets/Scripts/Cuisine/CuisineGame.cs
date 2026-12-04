@@ -7,7 +7,8 @@ using UnityEngine.SceneManagement;
 
 namespace Cuisine
 {
-    // Règles de la phase cuisine du proto : frotter sur le temps, eau et mousse, bruit, combo, ulti, fin de partie.
+    // Règles d'une pièce de la maison (salle de bain ou cuisine) : frotter en rythme, eau et mousse, bruit, combo,
+    // Grand Bain, fin de la pièce. La mise en scène propre à chaque pièce est dans un RoomDirector.
     public class CuisineGame : MonoBehaviour
     {
         public enum Phase { Wait, Play, Trans, Over }
@@ -19,7 +20,7 @@ namespace Cuisine
         public SavonController soap;
         public CuisineHud hud;
         public CuisineCamera cam;
-        public KitchenDirector director;
+        public RoomDirector director;
         public Fx fx;
 
         [Header("Réglages du prototype")]
@@ -34,6 +35,54 @@ namespace Cuisine
         [Tooltip("Saleté du savon au départ (7 = les taches de la salle de bain déjà nettoyées)")]
         public int startDirt = 7;
 
+        [Header("Pièce")]
+        public string roomTitle = "CUISINE";
+        public string roomColor = "#a9d65e";
+        [Tooltip("Phrase affichée au début de la pièce")]
+        public string roomIntro = "Il est tout près. Pas de bruit.";
+        public string musicLabel = "MUSIQUE 2";
+        [Tooltip("Scène chargée quand on sort de la pièce (vide = fin de partie dans cette pièce)")]
+        public string nextScene = "";
+        [Tooltip("Ordre des motifs le long de la pièce : bathroom ou kitchen (voir StainPatterns)")]
+        public string patternSet = "kitchen";
+        [Tooltip("Frotter en suivant le motif de chaque tache (décompte, gouttes, partition)")]
+        public bool usePatterns = true;
+        [Tooltip("Le bruit au maximum fait venir le tueur (décoché : le bruit plafonne, comme dans la salle de bain)")]
+        public bool noiseCanKill = true;
+        [Range(50, 100)] public float noiseCap = 100;
+
+        [Header("Complications")]
+        [Tooltip("Grand Bain disponible (sur le bouton pouvoir, quand la jauge est pleine)")]
+        public bool allowGrandBain = true;
+        [Tooltip("Les taches qu'on laisse trop longtemps s'étalent")]
+        public bool spreadStains = true;
+        [Tooltip("Une tache sur N est en sang séché (0 = aucune)")]
+        public int driedEvery = 3;
+        [Tooltip("Eau que chaque flaque peut donner avant d'être à sec")]
+        public float puddleCapacity = 70;
+
+        [Header("Difficulté qui monte")]
+        [Tooltip("Parties aléatoires : motifs tirés au hasard, taches décalées, sang séché au hasard, tueur à des moments variables")]
+        public bool randomRuns = true;
+        [Tooltip("Décalage maximum des taches posées au sol, de chaque côté (en mètres)")]
+        public float stainJitter = .6f;
+        [Tooltip("Le tempo monte de ce pourcentage après chaque tache nettoyée")]
+        public float speedUpPerStain = .03f;
+        [Tooltip("Tempo maximum (multiplicateur)")]
+        public float maxSpeed = 1.25f;
+        [Tooltip("La fenêtre pour frotter se resserre de tant de millisecondes après chaque tache")]
+        public float windowShrinkMs = 7f;
+        [Tooltip("Fenêtre minimum (ms)")]
+        public float minWindowMs = 115f;
+        [Tooltip("Combo à partir duquel les motifs gagnent une note, puis deux")]
+        public int hardCombo1 = 12, hardCombo2 = 24;
+
+        public System.Random rng;
+        bool pendingSpeedUp;
+
+        // score gardé d'une pièce à l'autre
+        public static int CarryScore;
+
         // état
         [HideInInspector] public Phase phase;
         [HideInInspector] public int score, combo, maxCombo, onBeat, cleaned;
@@ -46,10 +95,14 @@ namespace Cuisine
         [HideInInspector] public List<FragileProp> props;
         [HideInInspector] public RadioProp radio;
         [HideInInspector] public string endReason;
+        [HideInInspector] public EchoRunner echo;
+        readonly HashSet<string> fired = new HashSet<string>();
+        public bool Once(string k) => fired.Add(k);
 
         InputAction scrub, power, submit;
         // horodatages (horloge de l'Input System) des appuis sur « frotter » depuis la dernière image
         readonly Queue<double> scrubPresses = new Queue<double>();
+        readonly Queue<double> scrubReleases = new Queue<double>();
         [Tooltip("Juger chaque frappe à l'instant exact de l'appui (horodatage de l'événement) plutôt qu'à l'image suivante")]
         public bool exactInputTiming = true;
         [HideInInspector] public double lastInputLagMs;
@@ -64,22 +117,64 @@ namespace Cuisine
         public float Mult => 1 + Mathf.Min(3, Mathf.Floor(combo / 5f) * .5f);
         public int Layers => Time.timeAsDouble < ultiMusicUntil ? 3 : (combo >= 3 ? 1 : 0) + (combo >= 8 ? 1 : 0) + (combo >= 15 ? 1 : 0);
         double ultiMusicUntil;
-        public bool FinalLocked => director.stage < 3;
+        public bool FinalLocked => director.FinalLocked;
 
         void Start()
         {
             var map = controls.FindActionMap("Cuisine", true);
             scrub = map.FindAction("Scrub", true);
             scrub.performed += ctx => scrubPresses.Enqueue(ctx.time);
+            scrub.canceled += ctx => scrubReleases.Enqueue(ctx.time);
             power = map.FindAction("Power", true);
             submit = map.FindAction("Submit", true);
             map.Enable();
 
-            stains = FindObjectsByType<Stain>(FindObjectsSortMode.None).OrderBy(s => s.X).ToList();
+            rng = new System.Random(randomRuns ? System.Environment.TickCount : 1998);
+            var found = FindObjectsByType<Stain>(FindObjectsSortMode.None);
+            // parties aléatoires : les taches posées au sol se décalent un peu
+            if (randomRuns && stainJitter > 0)
+                foreach (var st in found)
+                    if (!st.final && st.Y < .2f && !st.OnFront)
+                    {
+                        var p = st.transform.position;
+                        st.transform.position = new Vector3(p.x + (float)(rng.NextDouble() * 2 - 1) * stainJitter, p.y, p.z);
+                    }
+            stains = found.OrderBy(s => s.X).ToList();
             waters = FindObjectsByType<WaterPuddle>(FindObjectsSortMode.None).ToList();
             props = FindObjectsByType<FragileProp>(FindObjectsSortMode.None).ToList();
             radio = FindFirstObjectByType<RadioProp>();
             best = PlayerPrefs.GetInt("cuisine-best", 0);
+            score = CarryScore; CarryScore = 0;
+
+            // motifs : dans l'ordre de la pièce, de gauche à droite ; la grande flaque a le sien
+            int regular = stains.Count(x => !x.final);
+            var order = randomRuns ? StainPatterns.RandomOrder(patternSet, regular, rng)
+                : patternSet == "bathroom" ? StainPatterns.Bathroom : StainPatterns.Kitchen;
+            // sang séché : une tache sur N, jamais la première ; au hasard si les parties sont aléatoires
+            var driedIdx = new HashSet<int>();
+            if (driedEvery > 0)
+            {
+                if (randomRuns)
+                {
+                    var cand = Enumerable.Range(1, Mathf.Max(0, regular - 1)).OrderBy(_ => rng.Next()).ToList();
+                    foreach (var i in cand.Take(regular / driedEvery)) driedIdx.Add(i);
+                }
+                else for (int i = 0; i < regular; i++) if (i % driedEvery == 1) driedIdx.Add(i);
+            }
+            int k = 0;
+            foreach (var st in stains)
+            {
+                if (st.final) { if (string.IsNullOrEmpty(st.pattern)) st.pattern = "finale"; continue; }
+                if (string.IsNullOrEmpty(st.pattern)) st.pattern = order[k % order.Length];
+                if (driedIdx.Contains(k)) st.MarkDried();
+                k++;
+            }
+            foreach (var w in waters) w.SetCapacity(puddleCapacity);
+            // (pas de « ?? » avec les composants Unity : un composant absent n'est pas un vrai null dans l'éditeur)
+            if (!TryGetComponent(out echo)) echo = gameObject.AddComponent<EchoRunner>();
+            echo.game = this;
+            if (!hud.TryGetComponent(out PatternHud ph)) ph = hud.gameObject.AddComponent<PatternHud>();
+            ph.Init(this);
 
             soap.Init(controls);
             water = startWater;
@@ -91,7 +186,7 @@ namespace Cuisine
             // On attend qu'il avance pour démarrer le rythme (immédiat dans l'éditeur).
             phase = Phase.Wait;
             waitDsp = AudioSettings.dspTime;
-            hud.Banner("CUISINE", "Appuie sur une touche", 3600f, "#ffffff");
+            hud.Banner(roomTitle, "Appuie sur une touche", 3600f, "#ffffff");
         }
 
         double waitDsp;
@@ -108,14 +203,15 @@ namespace Cuisine
             clock.StartAt(.15);
             nextBeat = clock.T0;
             phase = Phase.Play;
-            hud.Banner("CUISINE", "Il est tout près. Pas de bruit.", 3.4f, "#ffffff");
+            foreach (var s in stains) s.lastHit = clock.T0;
+            hud.Banner(roomTitle, roomIntro, 3.4f, "#ffffff");
         }
 
         void Update()
         {
             float dt = Mathf.Min(.05f, Time.deltaTime);
             double t = clock.Now;
-            if (phase != Phase.Play) scrubPresses.Clear();
+            if (phase != Phase.Play) { scrubPresses.Clear(); scrubReleases.Clear(); }
 
             if (phase == Phase.Wait)
             {
@@ -155,6 +251,13 @@ namespace Cuisine
                     if (sfx.diagnostics) Debug.Log($"[Frappe] appui jugé {lastInputLagMs:0} ms avant l'image");
                     OnScrub(exactInputTiming ? t - age : t);
                 }
+                while (scrubReleases.Count > 0)
+                {
+                    double age = System.Math.Max(0, InputState.currentTime - scrubReleases.Dequeue());
+                    if (age > .25) age = 0;
+                    echo.Release(exactInputTiming ? t - age : t);
+                }
+                if (usePatterns) echo.Tick(t);
                 if (power.WasPressedThisFrame()) OnPower(t);
                 soap.Tick(dt, t, this);
                 Rules(t, dt);
@@ -163,7 +266,13 @@ namespace Cuisine
 
             soap.Visual(t, dt, ph, this);
             float pulse = Mathf.Max(0, 1 - ph * 4);
-            foreach (var s in stains) s.Pulse(pulse);
+            // les taches battent le rythme ; celle qu'on frotte suit les notes de son motif (les gouttes)
+            var near = phase == Phase.Play ? NearStain() : null;
+            foreach (var s in stains)
+            {
+                if (echo.Active && echo.stain == s) s.Pulse(echo.NotePulse(t), 1, echo.NextNoteApproach(t));
+                else s.Pulse(pulse, s == near ? 1 : 0, s == near ? ph : -1);
+            }
             float li = .65f + .5f * pulse + lightBoost * .4f;
             lightBoost = Mathf.Max(0, lightBoost - dt * 4);
             director.SoapLight(li, soap.X, soap.Y);
@@ -178,6 +287,8 @@ namespace Cuisine
                 if (pr.fallen) continue;
                 if (Mathf.Abs(pr.X - soap.X) < pr.r + .5f && Mathf.Abs(pr.Y - soap.Y) < .4f && !(soap.Crouch && soap.V < 2.2f)) Knock(pr, t);
             }
+            // il regarde : le moindre mouvement le prévient (caché sous la table, on ne risque rien)
+            if (director.Watching(t) && !soap.Hidden && (soap.V > .9f || Mathf.Abs(soap.Vy) > .5f)) director.Caught("TU AS BOUGÉ");
             bool running = soap.V > 5 && !sliding;
             if (running) AddNoise(5 * dt, t);
             float decay = (t < bubbleUntil ? 14 : 1.5f) * (soap.Hidden ? 3 : soap.Crouch ? 1.6f : 1);
@@ -185,7 +296,8 @@ namespace Cuisine
             noise = Mathf.Max(0, noise - decay * dt);
 
             // eau : les flaques remplissent le savon
-            bool on = waters.Any(w => Mathf.Abs(w.X - soap.X) < .85f && Mathf.Abs(w.Y - soap.Y) < .3f);
+            var pud = waters.FirstOrDefault(w => !w.dry && Mathf.Abs(w.X - soap.X) < .85f && Mathf.Abs(w.Y - soap.Y) < .3f);
+            bool on = pud != null;
             if (on && !onWater && water < 95)
             {
                 sfx.Play("glug"); soap.Gulp = 1; hud.Pop("GLOU GLOU !", "#7cc8ff");
@@ -194,14 +306,15 @@ namespace Cuisine
             }
             if (on && water < 100)
             {
-                water = Mathf.Min(100, water + 45 * dt);
+                water += pud.Take(Mathf.Min(45 * dt, 100 - water));
+                if (pud.dry) hud.Pop("FLAQUE À SEC · ELLE SE REMPLIT GOUTTE À GOUTTE", "#8bb8d8");
                 waterSfx -= dt; if (waterSfx <= 0) { sfx.PlayRandom("drip"); waterSfx = .18f; }
                 if (water >= 100 && !fullSaid) { fullSaid = true; sfx.Play("full"); hud.Pop("PLEIN D'EAU !", "#bfe8ff"); soap.Gulp = .7f; }
             }
             onWater = on;
             if (on) soap.WetUntil = t + 2.5;
 
-            if (noise >= 99 && alertUntil == 0 && !god)
+            if (noiseCanKill && noise >= 99 && alertUntil == 0 && !god)
             {
                 alertUntil = t + Spb * 2; hud.Flash(.4f, "#ff0010"); sfx.Play("slam");
                 director.BustDoor(soap.X); hud.Banner("IL T'A ENTENDU", "", 1.6f, "#ff4040");
@@ -212,22 +325,47 @@ namespace Cuisine
 
         void OnBeat(int n)
         {
+            if (pendingSpeedUp && !echo.Active && !director.WatchActive(clock.Now)) SpeedUp();
             director.OnBeat(n);
             if (radio && radio.on) { sfx.PlayVariant("radio", n); AddNoise(3.5f, clock.Now); }
             bump = n % 4 == 0 ? .06f : .03f;
-            if (n >= limitBeats && phase == Phase.Play && pendingTransAt < 0) StartTransition("IL T'A TROUVÉ", "time");
+            // les taches qu'on laisse trop longtemps s'étalent (jusqu'à 1,7 fois)
+            if (spreadStains && n % 4 == 0)
+            {
+                double now = clock.Now;
+                foreach (var st in stains)
+                {
+                    if (st.done || st.final || now - st.lastHit < Spb * 8 || st.hp >= st.max * 1.7f) continue;
+                    st.hp = Mathf.Min(st.max * 1.7f, st.hp + .3f); st.Refresh();
+                    if (Once("spread")) hud.Banner("LE SANG S'ÉTALE", "Une tache qu'on laisse trop longtemps grandit", 2.6f, "#c84040");
+                }
+            }
+            if (n >= limitBeats && phase == Phase.Play && pendingTransAt < 0)
+            {
+                if (!string.IsNullOrEmpty(nextScene)) { if (Once("timeUp")) director.OnTimeUp(); }
+                else StartTransition("IL T'A TROUVÉ", "time");
+            }
         }
 
         // ---------------- actions ----------------
         void OnScrub(double t)
         {
+            // il regarde : frotter fait du bruit (la bulle de silence le couvre, la cachette aussi)
+            if (director.Watching(t) && !soap.Hidden && t >= bubbleUntil) { director.Caught("TU AS FROTTÉ"); return; }
             if (radio && radio.on && Mathf.Abs(soap.X - radio.X) < 1.6f && Mathf.Abs(soap.Y - 1.05f) < .35f)
             {
                 radio.Set(false); sfx.Play("click"); hud.Pop("RADIO ÉTEINTE", "#bfe3ff");
                 return;
             }
+            if (usePatterns && echo.Active) { echo.Press(t); return; }
             var s = NearStain();
             if (s == null) { hud.Pop("approche-toi d'une tache", "#8b95a6"); return; }
+            if (usePatterns)
+            {
+                // pas encore de motif : savon sec, ou le motif va commencer
+                if (water < 8) { s.hp -= .15f; UpdateStain(s); sfx.Play("dry"); hud.Pop("TROP SEC !", "#e8b878"); dryHintUntil = t + 4; fx.Burst(StainPos(s, .3f), 6, "#b89a80"); }
+                return;
+            }
             var j = clock.Judge(t);
             if (j.ok)
             {
@@ -261,6 +399,8 @@ namespace Cuisine
 
         void OnPower(double t)
         {
+            // jauge pleine : le bouton pouvoir lance le Grand Bain (3 boutons maximum sur la borne)
+            if (allowGrandBain && ulti >= 100) { Ulti(); return; }
             if (water < 25) { sfx.Play("empty"); hud.Pop("PAS ASSEZ D'EAU : VA SUR UNE FLAQUE", "#5bb8ff"); return; }
             water -= 25; bubbleUntil = t + Spb * 8;
             sfx.Play("bubble"); hud.Pop("BULLE DE SILENCE", "#c9b4ff");
@@ -291,6 +431,7 @@ namespace Cuisine
             WaterPuddle b = null; float bd = 1e9f;
             foreach (var w in waters)
             {
+                if (w.dry) continue;
                 float d = Mathf.Abs(w.X - soap.X) + Mathf.Abs(w.Y - soap.Y) * 2;
                 if (d < bd) { bd = d; b = w; }
             }
@@ -300,12 +441,19 @@ namespace Cuisine
         public void AddNoise(float v, double t)
         {
             if (t < bubbleUntil) return;
-            noise = Mathf.Min(100, noise + v * noiseSpeed);
+            noise = Mathf.Min(noiseCap, noise + v * noiseSpeed);
         }
 
-        void ComboUp(bool perfect)
+        // une erreur casse le combo, et vide la jauge du Grand Bain si elle n'est pas encore pleine
+        public void ComboBreak()
         {
-            combo++; maxCombo = Mathf.Max(maxCombo, combo); AddUlti(perfect ? 6 : 4);
+            combo = 0;
+            if (ulti < 100) ulti = 0;
+        }
+
+        public void ComboUp(bool perfect)
+        {
+            combo++; maxCombo = Mathf.Max(maxCombo, combo); AddUlti(perfect ? 3 : 1.5f);
             string name = combo == 3 ? "+ MÉLODIE" : combo == 8 ? "+ BASSE" : combo == 15 ? "+ BATTERIE" : null;
             if (name != null) { hud.BigText("COMBO ×" + combo, "#f2c94c"); hud.Pop(name, "#f2c94c"); sfx.Play("comboUp"); fovKick = 6; }
             else if (combo % 10 == 0) hud.BigText("COMBO ×" + combo, "#f2c94c");
@@ -313,29 +461,40 @@ namespace Cuisine
 
         void AddUlti(float v)
         {
+            if (!allowGrandBain) return;
+            float was = ulti;
             ulti = Mathf.Min(100, ulti + v);
-            if (ulti >= 100 && phase == Phase.Play) Ulti();
+            if (was < 100 && ulti >= 100 && phase == Phase.Play)
+            {
+                sfx.Play("full"); hud.BigText("GRAND BAIN PRÊT", "#bfe6ff");
+                hud.Pop(hud.powerLabel + " · MAIS ÇA FAIT DU BRUIT", "#bfe6ff");
+            }
         }
 
-        // GRAND BAIN : nettoie tout autour et remet le bruit à zéro
+        // GRAND BAIN : une vague nettoie les taches proches (en partie seulement), vide l'eau du savon
+        // et s'entend dans toute la maison. La grande flaque finale n'est jamais touchée.
         void Ulti()
         {
             ulti = 0; ultiMusicUntil = Time.timeAsDouble + Spb * 8;
             sfx.Play("ulti"); hud.Flash(.95f, "#ffffff"); shake = .6f;
-            hud.BigText("GRAND BAIN !", "#ffffff"); fovKick = 16; lightBoost = 4;
-            fx.Wave(SoapPos(0), 14, 1.1f, Color.white); fx.Wave(SoapPos(0), 10, .9f, CuisineArt.Hex("#bfe6ff"));
-            foreach (var s in stains.ToList()) if (!s.done && !s.final && Mathf.Abs(s.X - soap.X) < 14) { s.hp = 0; CleanStain(s); }
-            noise = 0;
+            hud.BigText("GRAND BAIN !", "#ffffff"); fovKick = 12; lightBoost = 4;
+            fx.Wave(SoapPos(0), 4.5f, .8f, Color.white); fx.Wave(SoapPos(0), 3, .6f, CuisineArt.Hex("#bfe6ff"));
+            double t = clock.Now;
+            foreach (var s in stains.ToList())
+                if (!s.done && !s.final && Mathf.Abs(s.X - soap.X) < 3.5f && Mathf.Abs(s.Y - soap.Y) < 1.6f) { s.hp -= s.max * .6f; s.lastHit = t; UpdateStain(s); }
+            water = 0;
+            noise = Mathf.Min(noiseCap, noise + 45);
+            hud.Pop("ÇA A FAIT BEAUCOUP DE BRUIT…", "#ff6a3c");
             fx.Burst(SoapPos(.5f), 40, Color.white); // 160 dans le proto : réduit pour le rendu logiciel de la borne
         }
 
-        void UpdateStain(Stain s)
+        public void UpdateStain(Stain s)
         {
             if (s.hp <= 0) { CleanStain(s); return; }
             s.Refresh();
         }
 
-        void CleanStain(Stain s)
+        public void CleanStain(Stain s)
         {
             if (s.done) return;
             s.Hide();
@@ -344,6 +503,8 @@ namespace Cuisine
             hud.Pop("TACHE NETTOYÉE  +" + pts, "#ffffff"); fx.Wave(StainPos(s, 0), 3, .5f, CuisineArt.Hex("#bfe6ff"));
             fovKick = Mathf.Max(fovKick, 5); shake = Mathf.Max(shake, .14f); lightBoost = 2;
             dirt++; DirtUpdate();
+            if (!s.final) pendingSpeedUp = true;
+            if (stains.All(x => x.done)) director.OnRoomCleared();
             if (s.final)
             {
                 sfx.Play("slam"); director.BustDoor(soap.X); hud.Flash(.4f, "#ff0010");
@@ -386,10 +547,47 @@ namespace Cuisine
             hud.ShowEnd(title, sub, col, score, rows, .9f);
         }
 
-        public void Restart() => SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex >= 0 ? SceneManager.GetActiveScene().name : "Proto_Cuisine");
+        // on rejoue depuis le début de la maison (première scène de la build : la salle de bain)
+        public void Restart()
+        {
+            CarryScore = 0;
+            if (SceneManager.sceneCountInBuildSettings > 0) SceneManager.LoadScene(0);
+            else SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+        }
+
+        // ça accélère : après chaque tache, le tempo monte un peu et la fenêtre pour frotter se resserre.
+        // Fait sur un temps, quand aucun motif n'est en cours (rien n'est programmé à l'ancienne vitesse).
+        void SpeedUp()
+        {
+            pendingSpeedUp = false;
+            double t = clock.Now;
+            clock.windowMs = Mathf.Max(minWindowMs, clock.windowMs - windowShrinkMs);
+            if (TempoKick(speedUpPerStain)) hud.Pop("ÇA ACCÉLÈRE · " + Mathf.RoundToInt(clock.bpm * clock.speed) + " BPM", "#ff9a3c");
+        }
+
+        // monte le tempo d'un coup (sans dépasser maxSpeed) ; renvoie false s'il était déjà au maximum
+        public bool TempoKick(float add)
+        {
+            float before = clock.speed, next = Mathf.Min(maxSpeed, before + add);
+            if (next <= before + .001f) return false;
+            clock.SetSpeed(clock.Now, next);
+            // le prochain temps de musique est recalé sur le nouveau tempo
+            nextBeat = clock.T0 + beatIdx * Spb;
+            return true;
+        }
+
+        // on passe à la pièce suivante en gardant le score
+        public void GoToNextRoom()
+        {
+            if (string.IsNullOrEmpty(nextScene) || phase == Phase.Over) return;
+            phase = Phase.Over;
+            CarryScore = score;
+            sfx.StopMusic();
+            SceneManager.LoadScene(nextScene);
+        }
 
         Vector3 SoapPos(float dy) => new Vector3(soap.X, soap.Y + dy, 0);
-        static Vector3 StainPos(Stain s, float dy) => new Vector3(s.X, s.Y + dy, 0);
+        static Vector3 StainPos(Stain s, float dy) => new Vector3(s.X, s.ViewY + dy, s.ViewZ);
 
         void OnDisable() { controls?.FindActionMap("Cuisine")?.Disable(); }
     }

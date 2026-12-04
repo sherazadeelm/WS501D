@@ -19,6 +19,9 @@ namespace Cuisine
         AudioSource sfxSrc;
         readonly List<AudioSource> musicPool = new List<AudioSource>();
         int musicNext;
+        // pistes à part pour les effets calés sur le rythme (gouttes, décompte) : ils ne coupent jamais la musique
+        readonly List<AudioSource> beatSfxPool = new List<AudioSource>();
+        int beatSfxNext;
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
         readonly Dictionary<string, AudioClip[]> variants = new Dictionary<string, AudioClip[]>();
         System.Random rnd = new System.Random(501);
@@ -45,6 +48,12 @@ namespace Cuisine
                 var s = gameObject.AddComponent<AudioSource>();
                 s.playOnAwake = false;
                 musicPool.Add(s);
+            }
+            for (int i = 0; i < 12; i++)
+            {
+                var s = gameObject.AddComponent<AudioSource>();
+                s.playOnAwake = false;
+                beatSfxPool.Add(s);
             }
             BuildSfx();
             if (diagnostics) Debug.Log($"[Audio] {clips.Count} sons générés en {sw.ElapsedMilliseconds} ms · {sr} Hz · dspTime={AudioSettings.dspTime:0.000}");
@@ -86,9 +95,23 @@ namespace Cuisine
             scheduledCount++;
         }
 
+        // Effet calé sur l'horloge audio (gouttes du robinet, décompte) : il tombe pile sur le temps voulu.
+        public void ScheduleSfx(string name, double dsp, float vol = 1f)
+        {
+            if (!clips.TryGetValue(name, out var c)) return;
+            var s = beatSfxPool[beatSfxNext];
+            beatSfxNext = (beatSfxNext + 1) % beatSfxPool.Count;
+            s.Stop();
+            s.clip = c;
+            s.volume = masterVolume * sfxVolume * vol;
+            s.PlayScheduled(dsp);
+            scheduledCount++;
+        }
+
         public void StopMusic()
         {
             foreach (var s in musicPool) s.Stop();
+            foreach (var s in beatSfxPool) s.Stop();
         }
 
         // Une mesure de 4 temps : accord + grosse caisse, puis mélodie, basse et batterie selon le combo.
@@ -176,6 +199,15 @@ namespace Cuisine
             b = Buf(1.7f); Noise(b, 0, 1.4f, Filt.LP, 1200, .7f); foreach (var f in new float[] { 98, 104, 147 }) Osc(b, 0, f, 1.6f, Wave.Saw, .1f, f * .5f); Add("caught", b);
             b = Buf(.9f); float[] wf = { 523, 659, 784, 1046 }; for (int k = 0; k < 4; k++) Osc(b, k * .12f, wf[k], .45f, Wave.Tri, .12f); Add("win", b);
             b = Buf(.3f); float[] cu = { 659, 784, 988 }; for (int k = 0; k < 3; k++) Osc(b, k * .05f, cu[k], .15f, Wave.Tri, .07f); Add("comboUp", b);
+            // gouttes du robinet (une note par position du motif) et filet d'eau des notes longues
+            float[] pl = { 784, 880, 1046, 1175, 1318, 1568 };
+            for (int k = 0; k < pl.Length; k++)
+            {
+                b = Buf(.2f); Osc(b, 0, pl[k] * 1.6f, .05f, Wave.Sine, .12f, pl[k] * .9f); Noise(b, 0, .04f, Filt.BP, 3000, .12f, 4); Add("plic" + k, b);
+                b = Buf(.25f); Osc(b, 0, pl[k], .18f, Wave.Tri, .1f); Add("note" + k, b);
+            }
+            b = Buf(1.2f); Noise(b, .03f, 1f, Filt.BP, 1800, .1f, 2); Osc(b, .03f, 392, 1f, Wave.Sine, .04f); Add("stream", b);
+            b = Buf(.5f); float[] ep = { 784, 988, 1175, 1568 }; for (int k = 0; k < 4; k++) Osc(b, k * .06f, ep[k], .2f, Wave.Tri, .09f); Add("echoPerfect", b);
         }
 
         // ---------------- synthèse ----------------

@@ -1,4 +1,5 @@
 using System.IO;
+using System.Linq;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -20,12 +21,14 @@ namespace Cuisine.EditorTools
     // ampoules précalculées en lightmaps + matériaux émissifs, pas d'ombres temps réel, pas de HDR, échelle de rendu 0,7.
     public static class KitchenBuilder
     {
-        const string ScenePath = "Assets/Scenes/Proto_Cuisine.unity";
-        const string GenDir = "Assets/Cuisine Generated";
-        const string TexDir = GenDir + "/Textures";
-        const string MatDir = GenDir + "/Materials";
+        internal const string ScenePath = "Assets/Scenes/Proto_Cuisine.unity";
+        // dossier des fichiers générés : un par pièce (la salle de bain utilise les mêmes outils, dans son propre dossier)
+        internal static string GenDir = "Assets/Cuisine Generated";
+        internal static string LightingName = "CuisineLighting";
+        static string TexDir => GenDir + "/Textures";
+        static string MatDir => GenDir + "/Materials";
 
-        static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
+        internal static readonly Dictionary<string, Material> mats = new Dictionary<string, Material>();
 
         [MenuItem("Cuisine/Construire la scène Proto_Cuisine")]
         public static void BuildMenu() => Build(true);
@@ -36,6 +39,7 @@ namespace Cuisine.EditorTools
         public static void Build(bool bake)
         {
             if (EditorApplication.isPlaying) { Debug.LogError("Quitte le mode Play avant de construire la scène."); return; }
+            GenDir = "Assets/Cuisine Generated"; LightingName = "CuisineLighting";
             // les fichiers générés (textures, matériaux) sont recréés à chaque construction ;
             // les décors des créas sont ailleurs (Assets/Art) et ne sont jamais écrasés
             AssetDatabase.DeleteAsset(GenDir);
@@ -118,7 +122,7 @@ namespace Cuisine.EditorTools
             else Debug.Log("[Cuisine] Scène construite (lumières non précalculées).");
         }
 
-        static void OnBaked()
+        internal static void OnBaked()
         {
             Lightmapping.bakeCompleted -= OnBaked;
             EditorSceneManager.SaveScene(EditorSceneManager.GetActiveScene());
@@ -126,7 +130,7 @@ namespace Cuisine.EditorTools
         }
 
         // ---------------- réglages du rendu (borne) ----------------
-        static void ConfigurePipeline()
+        internal static void ConfigurePipeline()
         {
             foreach (var path in new[] { "Assets/Settings/Mobile_RPAsset.asset", "Assets/Settings/PC_RPAsset.asset" })
             {
@@ -144,7 +148,7 @@ namespace Cuisine.EditorTools
             AssetDatabase.SaveAssets();
         }
 
-        static void ConfigureLighting()
+        internal static void ConfigureLighting()
         {
             RenderSettings.skybox = null;
             RenderSettings.ambientMode = AmbientMode.Trilight;
@@ -156,9 +160,9 @@ namespace Cuisine.EditorTools
             RenderSettings.fogColor = CuisineArt.Hex("#0a1214");
             RenderSettings.fogDensity = .035f;
 
-            const string lsPath = GenDir + "/CuisineLighting.lighting";
+            string lsPath = GenDir + "/" + LightingName + ".lighting";
             var ls = AssetDatabase.LoadAssetAtPath<LightingSettings>(lsPath);
-            if (ls == null) { ls = new LightingSettings { name = "CuisineLighting" }; AssetDatabase.CreateAsset(ls, lsPath); }
+            if (ls == null) { ls = new LightingSettings { name = LightingName }; AssetDatabase.CreateAsset(ls, lsPath); }
             ls.bakedGI = true;
             ls.realtimeGI = false;
             ls.lightmapper = LightingSettings.Lightmapper.ProgressiveGPU;
@@ -177,13 +181,13 @@ namespace Cuisine.EditorTools
         }
 
         // ---------------- textures et matériaux ----------------
-        class Tex
+        internal class Tex
         {
             public Texture2D wall, salonWall, floor, wood, splat, ring, disc, soft, ring2;
             public Sprite circle, ringUi, vignette, dropFill, dropLine, gNoise, gTime, gUlti;
         }
 
-        static Tex MakeTextures()
+        internal static Tex MakeTextures()
         {
             var t = new Tex();
             t.splat = SaveTex(CuisineArt.Splat(3), "Tache", false, false);
@@ -202,7 +206,7 @@ namespace Cuisine.EditorTools
             return t;
         }
 
-        static string WritePng(Texture2D t, string name)
+        internal static string WritePng(Texture2D t, string name)
         {
             var path = $"{TexDir}/{name}.png";
             File.WriteAllBytes(path, t.EncodeToPNG());
@@ -210,7 +214,7 @@ namespace Cuisine.EditorTools
             return path;
         }
 
-        static Texture2D SaveTex(Texture2D t, string name, bool unused, bool repeat)
+        internal static Texture2D SaveTex(Texture2D t, string name, bool unused, bool repeat)
         {
             var path = WritePng(t, name);
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
@@ -223,7 +227,7 @@ namespace Cuisine.EditorTools
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
 
-        static Sprite SaveSprite(Texture2D t, string name)
+        internal static Sprite SaveSprite(Texture2D t, string name)
         {
             var path = WritePng(t, name);
             var ti = (TextureImporter)AssetImporter.GetAtPath(path);
@@ -236,7 +240,7 @@ namespace Cuisine.EditorTools
             return AssetDatabase.LoadAssetAtPath<Sprite>(path);
         }
 
-        static Material SaveMat(string name, Material m)
+        internal static Material SaveMat(string name, Material m)
         {
             var path = $"{MatDir}/{name}.mat";
             var old = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -247,16 +251,16 @@ namespace Cuisine.EditorTools
             return m;
         }
 
-        static void CopyTags(Material from, Material to)
+        internal static void CopyTags(Material from, Material to)
         {
             to.SetOverrideTag("RenderType", from.GetTag("RenderType", false, ""));
             to.globalIlluminationFlags = from.globalIlluminationFlags;
             foreach (var p in new[] { "DepthOnly", "ShadowCaster" }) to.SetShaderPassEnabled(p, from.GetShaderPassEnabled(p));
         }
 
-        static Material M(string name) => mats[name];
+        internal static Material M(string name) => mats[name];
 
-        static void MakeMaterials(Tex t)
+        internal static void MakeMaterials(Tex t)
         {
             SaveMat("Metal", CuisineArt.Lit(CuisineArt.Hex("#8a8f96"), .7f, .6f));
             SaveMat("Fil", CuisineArt.Unlit(CuisineArt.Hex("#111111")));
@@ -289,7 +293,7 @@ namespace Cuisine.EditorTools
         }
 
         // ---------------- géométrie ----------------
-        static GameObject Prim(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material m, bool isStatic, Vector3? euler = null)
+        internal static GameObject Prim(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material m, bool isStatic, Vector3? euler = null)
         {
             var g = GameObject.CreatePrimitive(type);
             Object.DestroyImmediate(g.GetComponent<Collider>());
@@ -307,17 +311,17 @@ namespace Cuisine.EditorTools
             return g;
         }
 
-        static GameObject Box(string name, Transform p, float x1, float y1, float z1, float x2, float y2, float z2, Material m, bool isStatic = true)
+        internal static GameObject Box(string name, Transform p, float x1, float y1, float z1, float x2, float y2, float z2, Material m, bool isStatic = true)
             => Prim(PrimitiveType.Cube, name, p, new Vector3((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2), new Vector3(Mathf.Abs(x2 - x1), Mathf.Abs(y2 - y1), Mathf.Abs(z2 - z1)), m, isStatic);
 
         // plan vertical tourné vers la caméra
-        static GameObject Wall(string name, Transform p, float x1, float x2, float y1, float y2, float z, Material m, bool isStatic = true)
+        internal static GameObject Wall(string name, Transform p, float x1, float x2, float y1, float y2, float z, Material m, bool isStatic = true)
             => Prim(PrimitiveType.Quad, name, p, new Vector3((x1 + x2) / 2, (y1 + y2) / 2, z), new Vector3(x2 - x1, y2 - y1, 1), m, isStatic);
 
-        static GameObject Floor(string name, Transform p, float x1, float x2, float z1, float z2, float y, Material m, bool isStatic = true)
+        internal static GameObject Floor(string name, Transform p, float x1, float x2, float z1, float z2, float y, Material m, bool isStatic = true)
             => Prim(PrimitiveType.Quad, name, p, new Vector3((x1 + x2) / 2, y, (z1 + z2) / 2), new Vector3(x2 - x1, z2 - z1, 1), m, isStatic, new Vector3(90, 0, 0));
 
-        static T Comp<T>(string name, Transform parent, Vector3 pos) where T : Component
+        internal static T Comp<T>(string name, Transform parent, Vector3 pos) where T : Component
         {
             var g = new GameObject(name);
             g.transform.SetParent(parent, false);
@@ -325,14 +329,14 @@ namespace Cuisine.EditorTools
             return g.AddComponent<T>();
         }
 
-        static void Plat(Transform p, string name, float x1, float x2, float top, float y0 = 0)
+        internal static void Plat(Transform p, string name, float x1, float x2, float top, float y0 = 0)
         {
             var s = Comp<SidePlatform>(name, p, Vector3.zero);
             s.x1 = x1; s.x2 = x2; s.top = top; s.y0 = y0;
         }
 
         // Ampoule : la lumière est précalculée (Baked) ; l'ampoule et son halo sont émissifs.
-        static Bulb MakeBulb(Transform p, string name, Vector3 pos, Color col, float intensity, float range)
+        internal static Bulb MakeBulb(Transform p, string name, Vector3 pos, Color col, float intensity, float range)
         {
             var root = new GameObject(name).transform; root.SetParent(p, false); root.localPosition = pos;
             var glowMat = SaveMat(name + "_Verre" + Mathf.RoundToInt(pos.x), CuisineArt.Unlit(col));
@@ -351,10 +355,10 @@ namespace Cuisine.EditorTools
             return b;
         }
 
-        static Texture2D TexOf(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{name}.png");
+        internal static Texture2D TexOf(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{name}.png");
 
         // sondes de lumière : le savon, le tueur et les objets mobiles reçoivent la lumière précalculée des ampoules
-        static void BuildProbes(Transform d)
+        internal static void BuildProbes(Transform d)
         {
             var g = new GameObject("SondesLumiere"); g.transform.SetParent(d, false);
             var lp = g.AddComponent<LightProbeGroup>();
@@ -367,7 +371,7 @@ namespace Cuisine.EditorTools
         }
 
         // ---------------- éléments de jeu ----------------
-        static Stain MakeStain(Transform p, float x, float y, float hp, string col, bool fin)
+        internal static Stain MakeStain(Transform p, float x, float y, float hp, string col, bool fin)
         {
             var st = Comp<Stain>(fin ? "GrandeFlaque" : "Tache", p, new Vector3(x, y, .05f));
             st.hp = hp; st.final = fin; st.size = .9f + hp * .32f;
@@ -377,7 +381,7 @@ namespace Cuisine.EditorTools
             return st;
         }
 
-        static void MakeWater(Transform p, float x, float y)
+        internal static void MakeWater(Transform p, float x, float y)
         {
             var w = Comp<WaterPuddle>("Flaque", p, new Vector3(x, y, .1f));
             w.disc = Prim(PrimitiveType.Quad, "Eau", w.transform, new Vector3(0, .03f, 0), new Vector3(1.4f, 1.4f, 1), M("Eau"), false, new Vector3(90, 0, 0)).GetComponent<Renderer>();
@@ -387,7 +391,7 @@ namespace Cuisine.EditorTools
             w.ripplePrefab.gameObject.SetActive(false);
         }
 
-        static void MakeBottle(Transform p, float x, float y)
+        internal static void MakeBottle(Transform p, float x, float y)
         {
             var pr = Comp<FragileProp>("Bouteille", p, new Vector3(x, y, 0));
             pr.r = .25f;
@@ -395,7 +399,7 @@ namespace Cuisine.EditorTools
             Prim(PrimitiveType.Cylinder, "Goulot", pr.transform, new Vector3(0, .58f, 0), new Vector3(.09f, .09f, .09f), M("Bouteille"), false);
         }
 
-        static void MakePlates(Transform p, float x, float y)
+        internal static void MakePlates(Transform p, float x, float y)
         {
             var pr = Comp<FragileProp>("PileAssiettes", p, new Vector3(x, y, 0));
             pr.r = .35f;
@@ -403,7 +407,7 @@ namespace Cuisine.EditorTools
                 Prim(PrimitiveType.Cylinder, "Assiette", pr.transform, new Vector3(0, .03f + i * .05f, 0), new Vector3(.54f, .02f, .54f), M("Assiette"), false);
         }
 
-        static RadioProp MakeRadio(Transform p, float x, float y)
+        internal static RadioProp MakeRadio(Transform p, float x, float y)
         {
             var r = Comp<RadioProp>("Radio", p, new Vector3(x, y, .3f));
             Prim(PrimitiveType.Cube, "Boitier", r.transform, new Vector3(0, .17f, 0), new Vector3(.6f, .34f, .3f), M("Radio"), false);
@@ -412,7 +416,7 @@ namespace Cuisine.EditorTools
             return r;
         }
 
-        static SavonController BuildSoap(out Light soapLight)
+        internal static SavonController BuildSoap(out Light soapLight)
         {
             var root = new GameObject("Savon");
             root.transform.position = new Vector3(2, 0, 0);
@@ -456,7 +460,7 @@ namespace Cuisine.EditorTools
             return sc;
         }
 
-        static Transform BuildKiller(out Transform head)
+        internal static Transform BuildKiller(out Transform head)
         {
             var k = new GameObject("Tueur").transform;
             k.localScale = Vector3.one * 1.1f;
@@ -476,7 +480,7 @@ namespace Cuisine.EditorTools
             return k;
         }
 
-        static Fx BuildFx(Transform parent)
+        internal static Fx BuildFx(Transform parent)
         {
             var go = new GameObject("Effets"); go.transform.SetParent(parent, false);
             var fx = go.AddComponent<Fx>();
@@ -499,7 +503,7 @@ namespace Cuisine.EditorTools
             return fx;
         }
 
-        static CuisineHud BuildHud(Tex t, CuisineGame game)
+        internal static CuisineHud BuildHud(Tex t, CuisineGame game)
         {
             var go = new GameObject("Interface", typeof(RectTransform));
             var canvas = go.AddComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 10;
@@ -515,10 +519,15 @@ namespace Cuisine.EditorTools
             return hud;
         }
 
-        static void AddToBuildSettings()
+        // ordre de la maison : la salle de bain (si elle existe) puis la cuisine ; les autres scènes sont désactivées
+        internal static void AddToBuildSettings()
         {
-            var list = new List<EditorBuildSettingsScene> { new EditorBuildSettingsScene(ScenePath, true) };
-            foreach (var s in EditorBuildSettings.scenes) if (s.path != ScenePath) list.Add(new EditorBuildSettingsScene(s.path, false));
+            const string bath = "Assets/Scenes/Proto_SalleDeBain.unity";
+            var order = new List<string>();
+            if (File.Exists(bath)) order.Add(bath);
+            if (File.Exists(ScenePath)) order.Add(ScenePath);
+            var list = order.Select(p => new EditorBuildSettingsScene(p, true)).ToList();
+            foreach (var s in EditorBuildSettings.scenes) if (!order.Contains(s.path)) list.Add(new EditorBuildSettingsScene(s.path, false));
             EditorBuildSettings.scenes = list.ToArray();
         }
     }

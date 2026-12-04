@@ -16,6 +16,8 @@ namespace Cuisine
         public string powerLabel = "E";
         [Header("Affichage magnétoscope")]
         public string osdDate = "NOV. 26 1998  03:47 AM";
+        [Tooltip("Écran allégé : sans « PLAY », compteur de bande, ligne de musique ; jauge BAIN cachée quand le Grand Bain est désactivé ; combo affiché seulement à partir de ×4")]
+        public bool simpleHud = true;
 
         [Header("Ressources")]
         public TMP_FontAsset font;
@@ -52,6 +54,15 @@ namespace Cuisine
             endGroup.alpha = 0; endGroup.blocksRaycasts = false; endGroup.interactable = false;
             endGroup.gameObject.SetActive(false);
             againButton.onClick.AddListener(() => game.Restart());
+            roomName.Text = game.roomTitle; roomName.Color = CuisineArt.Hex(game.roomColor);
+            lUlti.Text = "BAIN";
+            if (simpleHud)
+            {
+                osdPlay.gameObject.SetActive(false);
+                osdTime.gameObject.SetActive(false);
+                dots[0].transform.parent.gameObject.SetActive(false);        // ligne « MUSIQUE · BPM · COUCHES » et ses 4 points
+                if (!game.allowGrandBain) lUlti.transform.parent.gameObject.SetActive(false);
+            }
         }
 
         // ---------------- messages ----------------
@@ -107,10 +118,11 @@ namespace Cuisine
             score.Text = g.score.ToString("N0", fr);
             combo.Text = $"COMBO ×{g.combo} · MULT ×{g.Mult.ToString("0.0", fr)}";
             combo.Color = g.combo >= 8 ? CuisineArt.Hex("#f2c94c") : CuisineArt.Hex("#cfcab8");
+            if (simpleHud) { combo.Text = g.combo >= 4 ? $"COMBO ×{g.combo}" : ""; roomInfo.Text = $"{dn}/{g.stains.Count} TACHES"; }
 
             // rythme
             int n = g.clock.BeatDelta(t).n;
-            bpm.Text = $"MUSIQUE 2 · {Mathf.RoundToInt(g.clock.bpm * g.clock.speed)} BPM · COUCHES {g.Layers}/3";
+            bpm.Text = $"{g.musicLabel} · {Mathf.RoundToInt(g.clock.bpm * g.clock.speed)} BPM · COUCHES {g.Layers}/3";
             for (int i = 0; i < 4; i++)
             {
                 bool on = ((n % 4) + 4) % 4 == i && ph < .35f && g.phase == CuisineGame.Phase.Play;
@@ -122,13 +134,15 @@ namespace Cuisine
             gTime.fillAmount = Mathf.Max(0, 1 - Mathf.Max(0, n) / (float)g.limitBeats);
             gUlti.fillAmount = g.ulti / 100f;
             lNoise.Color = g.noise > 70 ? CuisineArt.Hex("#ff6a3c") : CuisineArt.Hex("#cfcab8");
-            lUlti.Color = g.ulti >= 100 ? Color.white : CuisineArt.Hex("#cfcab8");
+            lUlti.Color = g.ulti >= 100 ? CuisineArt.Hex("#bfe6ff") : CuisineArt.Hex("#cfcab8");
+            lUlti.Alpha = g.allowGrandBain ? 1 : .3f;
 
             // indication en haut de l'écran
             hint.Text = g.phase == CuisineGame.Phase.Play ? Hint(t) : "";
 
             // signal « frappe maintenant »
-            bool cue = g.phase == CuisineGame.Phase.Play && g.NearStain() != null && g.alertUntil == 0;
+            // ancien signal « frappe maintenant » : remplacé par la partition quand les motifs sont actifs
+            bool cue = !g.usePatterns && g.phase == CuisineGame.Phase.Play && g.NearStain() != null && g.alertUntil == 0;
             cueRing.transform.parent.gameObject.SetActive(cue);
             if (cue)
             {
@@ -218,12 +232,15 @@ namespace Cuisine
             bool nearRadio = g.radio && g.radio.on && Mathf.Abs(s.X - g.radio.X) < 1.6f && Mathf.Abs(s.Y - 1.05f) < .35f;
             var fin = g.stains.FirstOrDefault(x => x.final);
             if (g.alertUntil > 0) return "IL ARRIVE…";
+            if (g.director.WatchActive(t)) return "";
             if (fin && g.FinalLocked && Mathf.Abs(s.X - fin.X) < 2.6f) return "LA GRANDE FLAQUE… NETTOIE D'ABORD TOUT LE RESTE";
             if (near && near.final) return $"{KA} · LA GRANDE FLAQUE : QUAND ELLE PART, COURS";
             if (nearRadio) return $"{KA} · ÉTEINS LA RADIO";
             if (g.radio && g.radio.on) return "LA RADIO FAIT DU BRUIT · SAUTE SUR LE PLAN DE TRAVAIL POUR L'ÉTEINDRE";
             if (near && g.water < 8) { var w = g.NearestWater(); return "TROP SEC · VA TE MOUILLER DANS LA FLAQUE " + (w && w.X < s.X ? "<" : ">"); }
+            if (near && g.usePatterns) return "";
             if (near) return $"{KA} · FROTTE SUR LE TEMPS{(g.water >= 8 ? " · MOUSSE ACTIVE" : "")}  ({Mathf.Max(0, Mathf.CeilToInt(near.hp))} restants)";
+            if (g.allowGrandBain && g.ulti >= 100) return $"{KB} · GRAND BAIN PRÊT (TRÈS BRUYANT)";
             if (!s.Crouch && g.props.Any(p => !p.fallen && Mathf.Abs(p.X - s.X) < 1.8f && Mathf.Abs(p.Y - s.Y) < .5f)) return "OBJET FRAGILE · BAISSE-TOI OU SAUTE PAR-DESSUS";
             if (g.onWater) return g.water >= 100 ? "PLEIN D'EAU · VA FROTTER LES TACHES" : "LE SAVON BOIT…";
             if (g.noise > 65 && t >= g.bubbleUntil) return $"TROP DE BRUIT · {KB} BULLE DE SILENCE";

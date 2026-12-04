@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/Proto_SalleDeBain.unity
+    guid: 207d48904db804e2985f70dc430368b9
+  - enabled: 1
     path: Assets/Scenes/Proto_Cuisine.unity
     guid: 2adaccb44205f443e9a0d9e5c3247079
   - enabled: 0

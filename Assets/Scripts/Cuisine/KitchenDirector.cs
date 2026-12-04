@@ -6,25 +6,20 @@ namespace Cuisine
 {
     // La mise en scène de la cuisine : radio, tueur derrière la fenêtre, porte du fond, ampoules qui clignotent.
     // La tension monte avec la propreté de la pièce (étapes 1 à 3, comme dans le proto).
-    public class KitchenDirector : MonoBehaviour
+    // À partir de l'étape 1, il vient régulièrement à la fenêtre : « NE BOUGE PLUS ».
+    public class KitchenDirector : RoomDirector
     {
         public enum KMode { None, Pass, Window, Door, Burst }
 
-        public CuisineGame game;
-        public Transform killer;
-        public Transform killerHead;
         public Transform endDoor;
         public SidePlatform endDoorPlat;
         [Tooltip("Ampoule du salon (émissive) : orange, puis rouge quand il approche")]
         public Bulb salonBulb;
-        [Tooltip("La seule lumière temps réel de la scène")]
-        public Light soapLight;
         public Bulb[] bulbs;
         [Tooltip("Position X du centre de la fenêtre")]
         public float windowX = 38.5f;
         public int radioBeat = 20;
 
-        [HideInInspector] public int stage;
         [HideInInspector] public KMode kMode;
         double passT0, scareUntil, rattleUntil, signUntil;
         string scareKind = "";
@@ -32,16 +27,16 @@ namespace Cuisine
         readonly HashSet<string> fired = new HashSet<string>();
 
         bool Once(string k) => fired.Add(k);
-        double Now => game.clock.Now;
-        double Spb => game.Spb;
+        int nextWatchBeat = -1;
 
         void Start()
         {
             doorBaseX = endDoor.position.x;
+            if (game.randomRuns) radioBeat += Random.Range(-8, 12);
             killer.gameObject.SetActive(false);
         }
 
-        public void OnBeat(int n)
+        public override void OnBeat(int n)
         {
             if (n == radioBeat && Once("radio"))
             {
@@ -55,7 +50,7 @@ namespace Cuisine
             {
                 stage = st;
                 if (st == 1) { game.hud.Banner("", "… quelque chose bouge dans la pièce d'à côté. Regarde par la fenêtre …", 3f); kMode = KMode.Pass; passT0 = Now; game.sfx.Play("step"); }
-                if (st == 2) { game.hud.Banner("IL TE REGARDE", "Il est derrière la fenêtre", 2.6f, "#ff4040"); kMode = KMode.Window; Scare("window"); }
+                if (st == 2) { game.hud.Banner("IL TE REGARDE", "Ne bouge plus tant qu'il est à la fenêtre", 2.6f, "#ff4040"); kMode = KMode.Window; Scare("window"); StartWatch(5, 0); }
                 if (st == 3)
                 {
                     game.hud.Banner("TOUT EST PROPRE… OU PRESQUE", "Une dernière flaque, tout au fond, devant la porte. Il est juste derrière. Nettoie-la… et cours.", 3.8f, "#ff4040");
@@ -64,7 +59,20 @@ namespace Cuisine
                     if (fin) fin.SetRingColor(CuisineArt.Hex("#ff3030", .6f));
                 }
             }
-            if (stage == 1 && kMode == KMode.None && n % 12 == 6) { kMode = KMode.Pass; passT0 = Now; }
+            bool rnd = game.randomRuns;
+            if (stage == 1 && kMode == KMode.None && (rnd ? Random.value < .1f : n % 12 == 6) && !WatchActive(Now)) { kMode = KMode.Pass; passT0 = Now; }
+            // il vient régulièrement à la fenêtre : un avertissement, puis il regarde quelques temps.
+            // Parties aléatoires : il revient à des moments imprévisibles, plus souvent quand la pièce est presque propre,
+            // et l'avertissement est parfois très court.
+            if (stage >= 1 && nextWatchBeat < 0) nextWatchBeat = n + Random.Range(6, 14);
+            bool due = rnd ? n >= nextWatchBeat : n % 16 == 10;
+            if (stage >= 1 && stage < 3 && due && game.alertUntil == 0 && !(watchUntil > 0 && Now < watchUntil + Spb * 4))
+            {
+                kMode = KMode.None;
+                if (rnd) { StartWatch(Random.Range(3, 7) + stage, Random.value < .35f ? 1 : 2); nextWatchBeat = n + Random.Range(12, 23) - stage * 2; }
+                else StartWatch(4 + stage, 2);
+                game.hud.Pop("… IL S'APPROCHE DE LA FENÊTRE", "#ff6a3c");
+            }
             if (stage == 3 && n % 8 == 0) { rattleUntil = Now + .7; game.sfx.Play("door"); }
             if (stage == 1 && n % 4 == 0) { game.sfx.Play("step", .6f); if (Random.value < .5f) signUntil = Now + Spb * 2; if (Random.value < .3f) rattleUntil = Now + .8; }
             if (stage >= 2) { if (n % 4 == 2) game.sfx.Play("breath"); if (n % 2 == 0) game.sfx.Play("step", .7f); if (Random.value < .25f) signUntil = Now + Spb * 1.5; }
@@ -78,8 +86,15 @@ namespace Cuisine
             game.shake = Mathf.Max(game.shake, .4f); game.fovKick = -8;
         }
 
+        // il t'a vu : la jauge de bruit est pleine, il arrive
+        protected override void OnCaught(string why)
+        {
+            game.hud.Banner("IL T'A VU", why, 1.8f, "#ff4040");
+            game.noise = 100;
+        }
+
         // le tueur enfonce la porte du fond
-        public void BustDoor(float soapX)
+        public override void BustDoor(float soapX)
         {
             endDoor.gameObject.SetActive(false);
             endDoorPlat.on = false;
@@ -90,7 +105,7 @@ namespace Cuisine
         }
 
         // il surgit juste devant le savon
-        public void Lunge(float soapX)
+        public override void Lunge(float soapX)
         {
             killer.gameObject.SetActive(true);
             if (kMode != KMode.Burst) killer.position = new Vector3(soapX + 3, 0, 0);
@@ -103,6 +118,12 @@ namespace Cuisine
         {
             double t = Now;
             float ts = Time.time;
+            // pendant la surveillance, il est à la fenêtre ; il repart ensuite
+            if (watchUntil > 0 && kMode != KMode.Door && kMode != KMode.Burst)
+            {
+                if (t >= watchFrom - Spb * .5 && t < watchUntil) kMode = KMode.Window;
+                else if (t >= watchUntil && kMode == KMode.Window) kMode = KMode.None;
+            }
             // où se trouve le tueur
             var m = game.alertUntil > 0 ? KMode.Burst : kMode;
             if (m == KMode.Pass)
@@ -140,7 +161,7 @@ namespace Cuisine
             if (scareUntil > 0 && t > scareUntil) scareUntil = 0;
         }
 
-        public void SoapLight(float li, float x, float y)
+        public override void SoapLight(float li, float x, float y)
         {
             if (Now < signUntil) li *= Random.value < .15f ? .1f : (.6f + Random.value * .4f);
             soapLight.intensity = li * 2.4f;

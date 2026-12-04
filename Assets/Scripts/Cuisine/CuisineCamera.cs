@@ -20,14 +20,19 @@ namespace Cuisine
         public float baseFov = 40f;
         [Tooltip("Rapidité du suivi (plus grand = plus vif)")]
         public float follow = 4f;
+        [Header("Vue du prototype web (0 = caméra droite, à hauteur fixe)")]
+        [Tooltip("Inclinaison vers le bas, en degrés (prototype : 7,6°)")]
+        public float pitch = 0f;
+        [Tooltip("La caméra monte avec le savon quand il grimpe (prototype : 0,45)")]
+        public float followY = 0f;
 
         Camera cam;
-        float x, zoom;
+        float x, y, zoom;
 
         void Awake()
         {
             cam = GetComponent<Camera>();
-            x = transform.position.x;
+            x = transform.position.x; y = 0;
         }
 
         void LateUpdate()
@@ -43,15 +48,16 @@ namespace Cuisine
                 tz = 1;
             }
             x += (tx - x) * (1 - Mathf.Exp(-follow * dt));
+            y += (s.Y * followY - y) * (1 - Mathf.Exp(-follow * dt));
             zoom += (tz - zoom) * (1 - Mathf.Exp(-3 * dt));
-            var p = new Vector3(x, height, -distance);
+            var p = new Vector3(x, height + y, -distance);
             if (g.shake > 0)
             {
                 p.x += (Random.value - .5f) * g.shake; p.y += (Random.value - .5f) * g.shake;
                 g.shake = Mathf.Max(0, g.shake - dt * .8f);
             }
             p.y += g.bump; g.bump *= .82f;
-            transform.SetPositionAndRotation(p, Quaternion.identity);
+            transform.SetPositionAndRotation(p, Quaternion.Euler(pitch, 0, 0));
             cam.fieldOfView = baseFov - 10 * zoom + g.fovKick;
             g.fovKick *= Mathf.Pow(.02f, dt);
         }

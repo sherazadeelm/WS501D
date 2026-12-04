@@ -13,7 +13,9 @@ namespace Cuisine.EditorTools
     // un dessin des créas déposé au même nom n'est jamais écrasé.
     public static class KitchenDecor2D
     {
-        public const string ArtDir = "Assets/Art/Cuisine/Decor";
+        public const string KitchenArtDir = "Assets/Art/Cuisine/Decor";
+        // dossier des images de la pièce en cours de construction (la salle de bain réutilise ces outils)
+        public static string ArtDir = KitchenArtDir;
         // doit correspondre à la caméra de côté (CuisineCamera) : z = -10, y = 2, champ vertical 40°
         public const float CamZ = -10f, CamY = 2f, Fov = 40f;
         const float TempPpm = 24f;      // résolution des images temporaires (pixels par mètre)
@@ -26,11 +28,17 @@ namespace Cuisine.EditorTools
 
         public class Refs { public Transform endDoor; public SidePlatform endDoorWall; }
 
-        public static Refs Build(Transform root, Material spriteMaterial)
+        internal static void Begin(string artDir, Material spriteMaterial)
         {
+            ArtDir = artDir;
             Directory.CreateDirectory(ArtDir);
             spriteMat = spriteMaterial;
             table.Clear();
+        }
+
+        public static Refs Build(Transform root, Material spriteMaterial)
+        {
+            Begin(KitchenArtDir, spriteMaterial);
             var r = new Refs();
             Color H(string h) => CuisineArt.Hex(h);
 
@@ -121,11 +129,11 @@ namespace Cuisine.EditorTools
             Layer(av, "Cuisine_PremierPlan_Pilier1", "Pilier sombre 1", 7.75f, 8.25f, -2, 6, -3, H("#060707"));
             Layer(av, "Cuisine_PremierPlan_Pilier2", "Pilier sombre 2", 41.75f, 42.25f, -2, 6, -3, H("#060707"));
 
-            WriteReadme();
+            WriteReadme("de la cuisine");
             return r;
         }
 
-        static void Chair(CuisineArt.Painter p, System.Func<float, float> y)
+        internal static void Chair(CuisineArt.Painter p, System.Func<float, float> y)
         {
             var c = p.px[0];
             p.Clear(0, 0, p.W, p.H);
@@ -135,7 +143,7 @@ namespace Cuisine.EditorTools
             p.Rect(0, y(1.1f), p.W, t, c);                                        // dossier
         }
 
-        static Transform Group(Transform parent, string name)
+        internal static Transform Group(Transform parent, string name)
         {
             var g = new GameObject(name).transform;
             g.SetParent(parent, false);
@@ -143,7 +151,7 @@ namespace Cuisine.EditorTools
         }
 
         // Calque peint : crée l'image temporaire si besoin, puis place un SpriteRenderer qui la cale sur le rectangle donné.
-        static SpriteRenderer Layer(Transform parent, string file, string label, float x1, float x2, float y1, float y2, float z, Color col,
+        internal static SpriteRenderer Layer(Transform parent, string file, string label, float x1, float x2, float y1, float y2, float z, Color col,
                                     System.Action<CuisineArt.Painter, System.Func<float, float>> paint = null, float? paintTop = null, float? paintBottom = null)
         {
             float w = x2 - x1, h = y2 - y1;
@@ -158,7 +166,12 @@ namespace Cuisine.EditorTools
                 paint?.Invoke(p, wy => (top - wy) * TempPpm);
                 File.WriteAllBytes(path, p.ToTexture(file, false).EncodeToPNG());
                 AssetDatabase.ImportAsset(path);
-                var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+            }
+            // une image déposée à la main (dessin des créas) est aussi réglée en sprite
+            AssetDatabase.ImportAsset(path);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (ti && (ti.textureType != TextureImporterType.Sprite || ti.maxTextureSize < 4096))
+            {
                 ti.textureType = TextureImporterType.Sprite;
                 ti.spriteImportMode = SpriteImportMode.Single;
                 ti.alphaIsTransparency = true;
@@ -195,14 +208,14 @@ namespace Cuisine.EditorTools
             return g.AddComponent<T>();
         }
 
-        static SidePlatform Platform(Transform p, string n, float x1, float x2, float y1, float y2) => Box<SidePlatform>(p, n, x1, x2, y1, y2);
-        static SideCeiling Ceiling(Transform p, string n, float x1, float x2, float y1, float y2) => Box<SideCeiling>(p, n, x1, x2, y1, y2);
-        static HideZone Hide(Transform p, string n, float x1, float x2, float y1, float y2) => Box<HideZone>(p, n, x1, x2, y1, y2);
+        internal static SidePlatform Platform(Transform p, string n, float x1, float x2, float y1, float y2) => Box<SidePlatform>(p, n, x1, x2, y1, y2);
+        internal static SideCeiling Ceiling(Transform p, string n, float x1, float x2, float y1, float y2) => Box<SideCeiling>(p, n, x1, x2, y1, y2);
+        internal static HideZone Hide(Transform p, string n, float x1, float x2, float y1, float y2) => Box<HideZone>(p, n, x1, x2, y1, y2);
 
-        static void WriteReadme()
+        internal static void WriteReadme(string room)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("# Décors 2D de la cuisine");
+            sb.AppendLine("# Décors 2D " + room);
             sb.AppendLine();
             sb.AppendLine("Ces images sont des **images temporaires** (couleurs unies). Pour mettre un dessin à la place, enregistre-le");
             sb.AppendLine("en PNG **sous le même nom de fichier**, dans ce dossier, en gardant les **mêmes proportions**.");

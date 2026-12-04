@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace Cuisine
+{
+    // Rythme à motifs (repris du proto web) : sur une tache, un court décompte (« PRÊT… 2, 1 »),
+    // puis le joueur frotte en suivant le motif de la tache. Les gouttes du robinet tombent pile sur chaque note
+    // (guide sonore) et la partition s'affiche à l'écran (PatternHud). Tout le motif juste = tache nettoyée d'un coup ;
+    // sinon on recommence deux temps plus tard. Les notes longues se tiennent (bouton maintenu).
+    public class EchoRunner : MonoBehaviour
+    {
+        public class NoteState
+        {
+            public PatternNote n;
+            public bool lit, judged, ok, perfect, held;
+        }
+
+        public CuisineGame game;
+
+        [HideInInspector] public Stain stain;
+        [HideInInspector] public StainPattern pattern;
+        [HideInInspector] public double n0;
+        [HideInInspector] public bool done;
+        public readonly List<NoteState> notes = new List<NoteState>();
+
+        public bool Active => stain != null;
+        double Spb => game.Spb;
+        double T0 => game.clock.T0;
+        double W => game.clock.windowMs / 1000.0;
+        public double NoteTime(NoteState s) => T0 + (n0 + s.n.o) * Spb;
+        public double StartTime => T0 + n0 * Spb;
+        // position dans la mesure jouée, en temps (négatif pendant le décompte)
+        public double BeatIn(double t) => (t - T0) / Spb - n0;
+
+        // ---------------- chaque image ----------------
+        public void Tick(double t)
+        {
+            var g = game;
+            var near = g.NearStain();
+            if (stain == null)
+            {
+                if (near != null && g.water >= 8 && !g.director.WatchActive(t) && g.alertUntil == 0) Begin(near, t, null);
+                return;
+            }
+            // on s'éloigne, la tache est propre, ou il regarde : la phrase s'arrête
+            if (stain.done || Mathf.Abs(g.soap.X - stain.X) > 2.2f || Mathf.Abs(g.soap.Y - stain.Y) > .6f
+                || g.director.WatchActive(t) || g.alertUntil > 0) { Stop(); return; }
+
+            double w = W;
+            foreach (var s in notes)
+            {
+                double nt = NoteTime(s);
+                if (!s.lit && t >= nt) { s.lit = true; g.fx.Burst(new Vector3(stain.X, stain.ViewY + .15f, stain.ViewZ), 4, "#7cc8ff"); }
+                if (s.held && !s.judged && t >= nt + s.n.h * Spb - w * .5) { s.held = false; Hit(s, s.perfect, t, true); }
+                if (!s.judged && !s.held && t > nt + w) Miss(s, "RATÉ", t);
+            }
+            if (stain == null) return;
+
+            if (!done && notes.All(s => s.judged))
+            {
+                done = true;
+                bool all = notes.All(s => s.ok), perfectAll = all && notes.All(s => s.perfect);
+                if (all && !stain.done)
+                {
+                    stain.hp = 0; g.sfx.Play("echoPerfect"); g.hud.BigText(perfectAll ? "ÉCHO PARFAIT !" : "BIEN JOUÉ !", "#f2c94c");
+                    g.CleanStain(stain);
+                }
+                else if (!stain.done) g.hud.Pop("ENCORE UNE FOIS…", "#7cc8ff");
+            }
+            double endT = T0 + (n0 + 4) * Spb;
+            if (done && t > endT - Spb * .2)
+            {
+                // on enchaîne : deux temps de pause, puis le motif recommence
+                var st = stain; double nx = n0 + 6;
+                Stop();
+                if (!st.done && g.water >= 8 && g.NearStain() == st && !g.director.WatchActive(t)) Begin(st, t, nx);
+            }
+        }
+
+        void Begin(Stain s, double t, double? force)
+        {
+            var g = game;
+            double p = (t - T0) / Spb;
+            stain = s; done = false;
+            pattern = StainPatterns.Get(s.pattern);
+            // le motif se complique quand le combo est haut (pas sur la grande flaque ni le sang séché)
+            int level = s.final || s.dried ? 0 : g.combo >= g.hardCombo2 ? 2 : g.combo >= g.hardCombo1 ? 1 : 0;
+            if (level > 0)
+            {
+                pattern = StainPatterns.Harden(pattern, level, g.rng);
+                if (g.Once("harder" + level)) g.hud.Pop(level >= 2 ? "COMBO ÉNORME : ENCORE PLUS DE NOTES" : "GROS COMBO : LE MOTIF SE COMPLIQUE", "#f2c94c");
+            }
+            n0 = force ?? Math.Ceiling((p + 2.6) / 2) * 2;
+            notes.Clear();
+            foreach (var n in pattern.notes) notes.Add(new NoteState { n = n });
+            // décompte : un « tic » par temps jusqu'à la première note (le dernier plus aigu)
+            for (double b = Math.Ceiling(p + .1); b < n0; b++) g.sfx.ScheduleSfx(b >= n0 - 1 ? "tickHi" : "tickLo", T0 + b * Spb, .9f);
+            // gouttes du robinet : pile sur chaque note
+            for (int i = 0; i < notes.Count; i++)
+            {
+                double at = T0 + (n0 + notes[i].n.o) * Spb;
+                g.sfx.ScheduleSfx("plic" + (i % 6), at);
+                if (notes[i].n.h > 0) g.sfx.ScheduleSfx("stream", at, .8f);
+            }
+            if (g.Once("echoTuto")) g.hud.Banner("", "Frotte en même temps que les gouttes du robinet", 3.6f, "#7cc8ff");
+        }
+
+        // éclat de la tache : saute sur chaque note du motif (et pendant le décompte, sur chaque temps)
+        public float NotePulse(double t)
+        {
+            float best = 0;
+            double b = BeatIn(t);
+            if (b < 0) return Mathf.Max(0, 1 - (float)((b % 1 + 1) % 1) * 4);
+            foreach (var s in notes)
+            {
+                double d = (t - NoteTime(s)) / Spb;
+                if (s.held && d >= 0 && d < s.n.h) best = Mathf.Max(best, .7f);
+                else if (d >= -.04 && d < .3) best = Mathf.Max(best, 1 - (float)System.Math.Max(0, d) / .3f);
+            }
+            return best;
+        }
+
+        // cercle qui se resserre : 1 pile sur la prochaine note à frotter (ou le prochain temps du décompte), 0 un temps avant
+        public float NextNoteApproach(double t)
+        {
+            double b = BeatIn(t);
+            if (b < 0) return (float)((b % 1 + 1) % 1);
+            double best = double.MaxValue;
+            foreach (var s in notes)
+            {
+                if (s.judged || s.held) continue;
+                double d = (NoteTime(s) - t) / Spb;
+                if (d > -.15 && d < best) best = d;
+            }
+            if (best == double.MaxValue) return -1;
+            return Mathf.Clamp01(1 - (float)best);
+        }
+
+        public void Stop() { stain = null; notes.Clear(); }
+
+        // ---------------- appuis ----------------
+        public void Press(double t)
+        {
+            var g = game;
+            double w = W;
+            if (t < StartTime - w) { g.hud.Pop("PRÊT…", "#7cc8ff"); return; } // pendant le décompte : rien ne compte
+            NoteState best = null; double bd = 1e9;
+            foreach (var s in notes)
+            {
+                if (s.judged || s.held) continue;
+                double d = Math.Abs(t - NoteTime(s));
+                if (d < bd) { bd = d; best = s; }
+            }
+            if (best != null && bd <= w)
+            {
+                bool perfect = bd <= w * .45;
+                if (best.n.h > 0) { best.held = true; best.perfect = perfect; g.sfx.Play(perfect ? "scrubPerfect" : "scrub", .7f); g.hud.Pop("TIENS…", "#7cc8ff"); }
+                else Hit(best, perfect, t, false);
+            }
+            else
+            {
+                g.ComboBreak(); g.sfx.Play("squeak"); g.AddNoise(6, t); g.shake = Mathf.Max(g.shake, .06f);
+                g.hud.Pop(best != null && t < NoteTime(best) ? "COUIC ! TROP TÔT" : "COUIC ! PAS DANS LE RYTHME", "#ff9a3c");
+            }
+        }
+
+        public void Release(double t)
+        {
+            if (stain == null) return;
+            double w = W;
+            foreach (var s in notes)
+                if (s.held && !s.judged && t < NoteTime(s) + s.n.h * Spb - w * 1.2) { s.held = false; Miss(s, "LÂCHÉ TROP TÔT", t); }
+        }
+
+        void Hit(NoteState s, bool perfect, double t, bool hold)
+        {
+            var g = game; var st = stain;
+            s.judged = true;
+            var pos = new Vector3(st.X, st.ViewY + .2f, st.ViewZ);
+            if (g.water < 8)
+            {
+                s.ok = false; g.sfx.Play("dry"); g.hud.Pop("TROP SEC !", "#e8b878"); g.dryHintUntil = t + 4;
+                g.fx.Burst(pos, 6, "#b89a80"); return;
+            }
+            if (st.dried && !perfect)
+            {
+                // un « bien » sur du sang séché n'enlève rien, mais ne casse pas le combo
+                s.ok = false; g.sfx.Play("dry"); g.hud.Pop("SANG SÉCHÉ : PARFAIT SEULEMENT", "#c46a5a");
+                g.fx.Burst(pos, 5, "#5a1a14"); return;
+            }
+            s.ok = true; s.perfect = perfect;
+            g.water = Mathf.Max(0, g.water - 4);
+            st.hp -= st.max / notes.Count * (perfect ? 1f : .7f) * 1.05f;
+            st.lastHit = t;
+            g.onBeat++; g.score += Mathf.RoundToInt((perfect ? 100 : 60) * g.Mult);
+            int idx = notes.IndexOf(s);
+            g.sfx.Play("note" + (idx % 6)); g.sfx.Play(perfect ? "scrubPerfect" : "scrub", .6f);
+            g.hud.Pop(hold ? "TENU !" : perfect ? "PARFAIT" : "BIEN", perfect ? "#f2c94c" : "#bfe3ff");
+            g.fx.Burst(pos, perfect ? 14 : 8, Color.white);
+            g.fovKick = Mathf.Max(g.fovKick, perfect ? 2.5f : 1.2f); g.shake = Mathf.Max(g.shake, .05f); g.lightBoost = perfect ? 1.2f : .6f;
+            g.ComboUp(perfect);
+            g.UpdateStain(st);
+        }
+
+        void Miss(NoteState s, string why, double t)
+        {
+            var g = game;
+            s.judged = true; s.ok = false;
+            g.ComboBreak(); g.sfx.Play("squeak"); g.AddNoise(6, t); g.hud.Pop(why, "#ff9a3c"); g.shake = Mathf.Max(g.shake, .06f);
+        }
+    }
+}
