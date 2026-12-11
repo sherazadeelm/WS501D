@@ -40,6 +40,8 @@ namespace Cuisine
         public float Size = 1;
         public double SlideUntil, WetUntil;
         public float Gulp;
+        [Tooltip("Pincement quand il perd de l'eau (1 → 0)")]
+        public float Squeeze;
         public float GroundY;
 
         InputAction move, jump, crouch;
@@ -49,7 +51,8 @@ namespace Cuisine
         List<HideZone> hides;
         Material bodyMat, shineMat, ringMat;
         Color baseColor = CuisineArt.Hex("#f29ab4");
-        float baseRough = .35f, dryK;
+        float baseRough = .35f, dryK, wShown = -1, lastWater = -1;
+        bool spotsTinted;
         static readonly Color DryC = CuisineArt.Hex("#a89488");
 
         public void Init(InputActionAsset controls)
@@ -142,11 +145,17 @@ namespace Cuisine
         // couleur selon la saleté : rose → beige → vert moisi ; taches de moisi au-delà de 35 %
         public void SetDirt(float p)
         {
-            var mid = CuisineArt.Hex("#c4a08c"); var end = CuisineArt.Hex("#7d8758");
+            // rose → rose terni → brun rouille → brun sang séché : il garde la crasse de ce qu'il frotte
+            var mid = CuisineArt.Hex("#b97c78"); var end = CuisineArt.Hex("#5e3a30");
             baseColor = p < .5f ? Color.Lerp(CuisineArt.Hex("#f29ab4"), mid, p / .5f) : Color.Lerp(mid, end, (p - .5f) / .5f);
             baseRough = .35f + p * .5f;
-            if (bodyMat != null) bodyMat.SetColor("_EmissionColor", p > .5f ? CuisineArt.Hex("#080c03") : CuisineArt.Hex("#2a0812"));
-            int n = Mathf.FloorToInt(Mathf.Max(0, p - .35f) / .65f * spots.Length);
+            if (bodyMat != null) bodyMat.SetColor("_EmissionColor", Color.Lerp(CuisineArt.Hex("#2a0812"), CuisineArt.Hex("#0a0302"), p));
+            if (!spotsTinted)
+            {
+                spotsTinted = true;   // les taches du savon : sang séché (le matériau partagé « Moisi » reste vert pour la cuisine)
+                foreach (var sp in spots) { var r = sp.GetComponent<Renderer>(); if (r) r.material.SetColor("_BaseColor", CuisineArt.Hex("#3a1410")); }
+            }
+            int n = Mathf.FloorToInt(Mathf.Clamp01((p - .1f) / .8f) * spots.Length);
             for (int i = 0; i < spots.Length; i++) spots[i].gameObject.SetActive(i < n);
         }
 
@@ -159,9 +168,21 @@ namespace Cuisine
             float wv = g.water / 100f, dryNow = g.water < 8 ? 1 : 0;
             dryK += (dryNow - dryK) * Mathf.Min(1, dt * 4);
             Gulp = Mathf.Max(0, Gulp - dt * 2.2f);
-            float swell = .84f + .16f * Mathf.Min(1, wv * 1.5f), g2 = Mathf.Sin(Gulp * Mathf.PI) * .22f;
-            float sx = (sl ? 1.2f : cr ? 1.1f : 1) * Size * swell * (1 + g2 * .5f);
-            float sy = (sl ? .5f : cr ? .58f : 1) * Size * swell * (1 + g2);
+            // il perd de l'eau : il se pince, des gouttes s'échappent, puis il rapetisse doucement
+            if (lastWater >= 0 && g.water < lastWater - 2.5f)
+            {
+                float lost = lastWater - g.water;
+                Squeeze = Mathf.Max(Squeeze, Mathf.Clamp01(lost / 30f) * .6f + .4f);
+                if (g.fx) g.fx.Burst(new Vector3(X, Y + .35f, 0), Mathf.Clamp(Mathf.RoundToInt(lost * .6f), 3, 26), "#7cc8ff");
+            }
+            lastWater = g.water;
+            Squeeze = Mathf.Max(0, Squeeze - dt * 2.5f);
+            if (wShown < 0) wShown = g.water;
+            wShown = Mathf.MoveTowards(wShown, g.water, dt * 60);
+            float wk = Mathf.SmoothStep(0, 1, Mathf.Min(1, wShown / 80f));
+            float swell = .6f + .4f * wk, g2 = Mathf.Sin(Gulp * Mathf.PI) * .22f, sq = Mathf.Sin(Squeeze * Mathf.PI * .5f);
+            float sx = (sl ? 1.2f : cr ? 1.1f : 1) * Size * swell * (1 + g2 * .5f + sq * .18f);
+            float sy = (sl ? .5f : cr ? .58f : 1) * Size * swell * (1 + g2 - sq * .3f);
             float sz = Size * swell;
             transform.localScale = new Vector3(sx, sy, sz);
             transform.rotation = Quaternion.Euler(0, Face > 0 ? 0 : 180, -Vx * 1.2f * Face);

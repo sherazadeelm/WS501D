@@ -42,7 +42,7 @@ namespace Cuisine
         void Update()
         {
             if (leaving) return;
-            if (Mathf.Abs(move.ReadValue<float>()) > .01f) lastInput = Time.unscaledTime;
+            if (Mathf.Abs(move.ReadValue<float>()) > .01f || TrailerFlags.Auto) lastInput = Time.unscaledTime;   // le pilote automatique (tournage) compte comme quelqu'un qui joue
             if (quit.WasPressedThisFrame()) GoToMenu("bouton blanc");
             else if (Time.unscaledTime - lastInput > idleSeconds) GoToMenu("inactivité");
         }

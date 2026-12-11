@@ -192,6 +192,7 @@ namespace Cuisine
             }
             s.ok = true; s.perfect = perfect;
             g.water = Mathf.Max(0, g.water - 4);
+            g.AddDirt(g.dirtPerHit);     // le sang frotté reste sur le savon
             st.hp -= st.max / notes.Count * (perfect ? 1f : .7f) * 1.05f;
             st.lastHit = t;
             g.onBeat++; g.score += Mathf.RoundToInt((perfect ? 100 : 60) * g.Mult);

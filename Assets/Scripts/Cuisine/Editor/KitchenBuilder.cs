@@ -460,22 +460,58 @@ namespace Cuisine.EditorTools
             return sc;
         }
 
+        // Le tueur : l'homme-bâton du dessin de Thaïs, façon « lurker » PS1 : corps pâle et lisse, visage vide,
+        // deux petits yeux cerclés de rouge, basse résolution tramée (Assets/Art/Tueur/TUE_Tueur.png). L'image est posée sur un plan qui se tourne vers la caméra (KillerRig).
+        // Environ 4,7 m (4,3 m × 1,1). « Tete » marque la hauteur de la tête (les directeurs la font osciller).
+        internal const string KillerTex = "Assets/Art/Tueur/TUE_Tueur.png";
+        internal const float KillerH = 4.3f;
+
         internal static Transform BuildKiller(out Transform head)
         {
             var k = new GameObject("Tueur").transform;
             k.localScale = Vector3.one * 1.1f;
-            var m = M("Tueur");
-            Prim(PrimitiveType.Cylinder, "Corps", k, new Vector3(0, 1.45f, 0), new Vector3(.84f, 1.45f, .84f), m, false, new Vector3(-4.6f, 0, 0));
-            Prim(PrimitiveType.Sphere, "Epaules", k, new Vector3(0, 2.85f, .05f), new Vector3(1.35f, .55f, .8f), m, false);
-            Prim(PrimitiveType.Cylinder, "Cou", k, new Vector3(0, 3.15f, -.05f), new Vector3(.26f, .18f, .26f), m, false);
-            head = new GameObject("Tete").transform; head.SetParent(k, false); head.localPosition = new Vector3(0, 3.5f, -.12f);
-            Prim(PrimitiveType.Sphere, "Crane", head, Vector3.zero, new Vector3(.61f, .78f, .65f), m, false);
-            foreach (var s in new[] { -1f, 1f })
-            {
-                Prim(PrimitiveType.Cylinder, "Bras", k, new Vector3(s * .66f, 1.75f, -.12f), new Vector3(.18f, 1.25f, .18f), m, false, new Vector3(6.9f, 0, -s * 5.7f));
-                Prim(PrimitiveType.Sphere, "Main", k, new Vector3(s * .78f, .5f, -.28f), new Vector3(.21f, .39f, .21f), m, false);
-                Prim(PrimitiveType.Sphere, "Oeil", head, new Vector3(s * .12f, .05f, -.3f), new Vector3(.17f, .07f, .06f), M("Yeux"), false);
-            }
+
+            AssetDatabase.ImportAsset(KillerTex);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(KillerTex);
+            ti.textureType = TextureImporterType.Default; ti.alphaIsTransparency = true; ti.mipmapEnabled = false;
+            ti.wrapMode = TextureWrapMode.Clamp; ti.maxTextureSize = 2048; ti.sRGBTexture = true;
+            ti.filterMode = FilterMode.Point;                 // gros pixels nets, façon PS1
+            ti.textureCompression = TextureImporterCompression.Uncompressed;
+            ti.SaveAndReimport();
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(KillerTex);
+            var mat = SaveMat("TueurPeint", CuisineArt.Unlit(Color.white).WithTex(tex).Cutout(.4f));
+
+            const int frames = 4;                                // planche : 4 images du cycle de marche côte à côte
+            float w = KillerH * tex.width / frames / tex.height;
+            var q = Prim(PrimitiveType.Quad, "Silhouette peinte", k, new Vector3(0, KillerH / 2, 0), new Vector3(w, KillerH, 1), mat, false);
+            q.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+
+            head = new GameObject("Tete").transform; head.SetParent(k, false); head.localPosition = new Vector3(0, KillerH * .937f, -.05f);
+
+            // yeux qui luisent dans le noir : deux points rouge-rose en additif, juste devant l'image
+            var gt = new Texture2D(64, 32, TextureFormat.RGBA32, false);
+            for (int y = 0; y < 32; y++)
+                for (int x = 0; x < 64; x++)
+                {
+                    float v = 0;
+                    foreach (var ex in new[] { 16f, 48f })
+                    {
+                        float dd = Mathf.Sqrt((x + .5f - ex) * (x + .5f - ex) + (y + .5f - 16) * (y + .5f - 16));
+                        v += Mathf.Exp(-(dd / 2.2f) * (dd / 2.2f)) + .35f * Mathf.Exp(-(dd / 7f) * (dd / 7f));
+                    }
+                    gt.SetPixel(x, y, new Color(1, 1, 1, Mathf.Clamp01(v)));
+                }
+            gt.Apply();
+            var glowTex = SaveTex(gt, "TueurYeuxLueur", false, false);
+            var glowMat = SaveMat("TueurYeuxLueur", CuisineArt.Unlit(new Color(1f, .3f, .38f, 1)).WithTex(glowTex).Transparent(true));
+            // positions des yeux dans l'image : x = 0,302 et 0,404 de la largeur, y = 0,065 depuis le haut
+            var glow = Prim(PrimitiveType.Quad, "Yeux (lueur)", q.transform, new Vector3(-.147f, .435f, -.003f), new Vector3(.204f, .035f, 1), glowMat, false);
+            glow.GetComponent<Renderer>().shadowCastingMode = ShadowCastingMode.Off;
+
+            var rig = k.gameObject.AddComponent<KillerRig>();
+            rig.sprite = q.transform; rig.spriteRenderer = q.GetComponent<Renderer>();
+            rig.eyeGlow = glow.GetComponent<Renderer>();
+            rig.frames = frames;
             k.gameObject.SetActive(false);
             return k;
         }
@@ -519,13 +555,15 @@ namespace Cuisine.EditorTools
             return hud;
         }
 
-        // ordre de la maison : la salle de bain (si elle existe) puis la cuisine ; les autres scènes sont désactivées
+        // ordre du jeu : la salle de bain (si elle existe), la cuisine, puis la poursuite ; les autres scènes sont désactivées
         internal static void AddToBuildSettings()
         {
             const string bath = "Assets/Scenes/Proto_SalleDeBain.unity";
             var order = new List<string>();
             if (File.Exists(bath)) order.Add(bath);
             if (File.Exists(ScenePath)) order.Add(ScenePath);
+            const string chase = "Assets/Scenes/Proto_Poursuite.unity";
+            if (File.Exists(chase)) order.Add(chase);
             var list = order.Select(p => new EditorBuildSettingsScene(p, true)).ToList();
             foreach (var s in EditorBuildSettings.scenes) if (!order.Contains(s.path)) list.Add(new EditorBuildSettingsScene(s.path, false));
             EditorBuildSettings.scenes = list.ToArray();

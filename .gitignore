@@ -67,3 +67,9 @@ crashlytics-build.properties
 # OS files
 .DS_Store
 Thumbs.db
+
+# Tournage de la bande-annonce (images brutes)
+/Trailer/
+
+# Builds WebGL pour la borne
+/Builds/

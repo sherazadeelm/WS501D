@@ -54,7 +54,7 @@ namespace Cuisine
             endGroup.alpha = 0; endGroup.blocksRaycasts = false; endGroup.interactable = false;
             endGroup.gameObject.SetActive(false);
             againButton.onClick.AddListener(() => game.Restart());
-            roomName.Text = game.roomTitle; roomName.Color = CuisineArt.Hex(game.roomColor);
+            roomName.Text = game.roomTitle + (Night.Level > 0 ? " · " + Night.Label : ""); roomName.Color = CuisineArt.Hex(game.roomColor);
             lUlti.Text = "BAIN";
             if (simpleHud)
             {
@@ -110,7 +110,7 @@ namespace Cuisine
             float el = Time.time - startTime;
             osdTime.Text = $"SP {(int)(el / 3600)}:{(int)(el / 60) % 60:00}:{(int)el % 60:00}";
             osdPlay.Text = g.phase == CuisineGame.Phase.Trans ? "TRACKING" : "PLAY >";
-            osdDateText.Text = osdDate;
+            osdDateText.Text = Night.Date(osdDate);
 
             // pièce, score, combo
             int dn = g.stains.Count(x => x.done);
@@ -138,7 +138,7 @@ namespace Cuisine
             lUlti.Alpha = g.allowGrandBain ? 1 : .3f;
 
             // indication en haut de l'écran
-            hint.Text = g.phase == CuisineGame.Phase.Play ? Hint(t) : "";
+            hint.Text = g.phase == CuisineGame.Phase.Play && Time.time >= bannerUntil ? Hint(t) : "";   // pas d'aide par-dessus un bandeau
 
             // signal « frappe maintenant »
             // ancien signal « frappe maintenant » : remplacé par la partition quand les motifs sont actifs
@@ -247,6 +247,7 @@ namespace Cuisine
             if (t < g.bubbleUntil) return "BULLE DE SILENCE ACTIVE";
             if (s.Hidden) return "CACHÉ SOUS LA TABLE · LE BRUIT BAISSE";
             if (g.water < 8) { var w = g.NearestWater(); return "SAVON SEC · VA DANS LA FLAQUE " + (w && w.X < s.X ? "<" : ">"); }
+            if (g.stains.Any(x => !x.done && x.Y > s.Y + .5f && Mathf.Abs(x.X - s.X) < 4.5f)) return "UNE TACHE EN HAUTEUR · HAUT POUR SAUTER SUR LES MEUBLES";
             return "";
         }
 

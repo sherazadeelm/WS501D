@@ -34,6 +34,10 @@ namespace Cuisine
         public float startWater = 40;
         [Tooltip("Saleté du savon au départ (7 = les taches de la salle de bain déjà nettoyées)")]
         public int startDirt = 7;
+        [Tooltip("Eau consommée par la bulle de silence (sur 100)")]
+        public float bubbleCost = 45;
+        [Tooltip("Saleté prise par le savon à chaque note bien frottée (une tache nettoyée = 1, savon au plus sale = 20)")]
+        public float dirtPerHit = .3f;
 
         [Header("Pièce")]
         public string roomTitle = "CUISINE";
@@ -43,6 +47,8 @@ namespace Cuisine
         public string musicLabel = "MUSIQUE 2";
         [Tooltip("Scène chargée quand on sort de la pièce (vide = fin de partie dans cette pièce)")]
         public string nextScene = "";
+        [Tooltip("Quand le tueur te trouve, on enchaîne sur cette scène (la poursuite), si elle est dans la build")]
+        public string chaseScene = "Proto_Poursuite";
         [Tooltip("Ordre des motifs le long de la pièce : bathroom ou kitchen (voir StainPatterns)")]
         public string patternSet = "kitchen";
         [Tooltip("Frotter en suivant le motif de chaque tache (décompte, gouttes, partition)")]
@@ -87,7 +93,7 @@ namespace Cuisine
         [HideInInspector] public Phase phase;
         [HideInInspector] public int score, combo, maxCombo, onBeat, cleaned;
         [HideInInspector] public float noise, ulti, water, shake, fovKick, lightBoost, bump;
-        [HideInInspector] public int dirt;
+        [HideInInspector] public float dirt;
         [HideInInspector] public double bubbleUntil, alertUntil, dryHintUntil, transUntil;
         [HideInInspector] public bool onWater;
         [HideInInspector] public List<Stain> stains;
@@ -119,8 +125,28 @@ namespace Cuisine
         double ultiMusicUntil;
         public bool FinalLocked => director.FinalLocked;
 
+        // nuit suivante : tout devient plus dur (voir Night)
+        void ApplyNight()
+        {
+            int L = Night.Level;
+            if (L <= 0) return;
+            clock.bpm *= 1 + Night.Grow(.07f, .45f);                       // tempo de départ plus rapide
+            maxSpeed = Mathf.Min(1.6f, maxSpeed + Night.Grow(.05f, .35f));
+            speedUpPerStain += Night.Grow(.005f, .03f);
+            clock.windowMs = Mathf.Max(85, clock.windowMs - 10 * L);        // fenêtre pour frotter plus serrée
+            minWindowMs = Mathf.Max(85, minWindowMs - 6 * L);
+            limitBeats = Mathf.RoundToInt(limitBeats * Night.Shrink(.07f, .65f));   // moins de temps
+            if (driedEvery > 0) driedEvery = Mathf.Max(2, driedEvery - L);   // plus de sang séché
+            hardCombo1 = Mathf.Max(4, hardCombo1 - 3 * L);                   // motifs plus longs plus tôt
+            hardCombo2 = Mathf.Max(hardCombo1 + 4, hardCombo2 - 4 * L);
+            puddleCapacity *= Night.Shrink(.1f, .5f);                         // flaques qui s'épuisent vite
+            stainJitter = Mathf.Min(1.2f, stainJitter + .15f * L);
+            noiseSpeed *= 1 + Night.Grow(.12f, .6f);
+        }
+
         void Start()
         {
+            ApplyNight();
             var map = controls.FindActionMap("Cuisine", true);
             scrub = map.FindAction("Scrub", true);
             scrub.performed += ctx => scrubPresses.Enqueue(ctx.time);
@@ -204,7 +230,8 @@ namespace Cuisine
             nextBeat = clock.T0;
             phase = Phase.Play;
             foreach (var s in stains) s.lastHit = clock.T0;
-            hud.Banner(roomTitle, roomIntro, 3.4f, "#ffffff");
+            hud.Banner(Night.Level > 0 ? roomTitle + " · " + Night.Label : roomTitle,
+                Night.Level > 0 ? "Il revient. Plus vite, plus souvent. " + roomIntro : roomIntro, 3.4f, "#ffffff");
         }
 
         void Update()
@@ -257,12 +284,16 @@ namespace Cuisine
                     if (age > .25) age = 0;
                     echo.Release(exactInputTiming ? t - age : t);
                 }
+                // pilote automatique (tournage de la bande-annonce) : frappe pile sur chaque note du motif
+                if (TrailerFlags.Auto && echo.Active)
+                    foreach (var sl in echo.notes.ToArray())
+                        if (!sl.judged && !sl.held && t >= echo.NoteTime(sl)) echo.Press(echo.NoteTime(sl));
                 if (usePatterns) echo.Tick(t);
                 if (power.WasPressedThisFrame()) OnPower(t);
                 soap.Tick(dt, t, this);
                 Rules(t, dt);
             }
-            else if (phase == Phase.Trans && t >= transUntil) EndGame();
+            else if (phase == Phase.Trans && t >= transUntil) { if (!GoToChase()) EndGame(); }
 
             soap.Visual(t, dt, ph, this);
             float pulse = Mathf.Max(0, 1 - ph * 4);
@@ -401,8 +432,8 @@ namespace Cuisine
         {
             // jauge pleine : le bouton pouvoir lance le Grand Bain (3 boutons maximum sur la borne)
             if (allowGrandBain && ulti >= 100) { Ulti(); return; }
-            if (water < 25) { sfx.Play("empty"); hud.Pop("PAS ASSEZ D'EAU : VA SUR UNE FLAQUE", "#5bb8ff"); return; }
-            water -= 25; bubbleUntil = t + Spb * 8;
+            if (water < bubbleCost) { sfx.Play("empty"); hud.Pop("PAS ASSEZ D'EAU : VA SUR UNE FLAQUE", "#5bb8ff"); return; }
+            water -= bubbleCost; bubbleUntil = t + Spb * 8;
             sfx.Play("bubble"); hud.Pop("BULLE DE SILENCE", "#c9b4ff");
         }
 
@@ -512,6 +543,7 @@ namespace Cuisine
             }
         }
 
+        public void AddDirt(float a) { dirt += a; DirtUpdate(); }
         void DirtUpdate() => soap.SetDirt(Mathf.Min(1, dirt / 20f));
         public string SoapState { get { float p = Mathf.Min(1, dirt / 20f); return p < .3f ? "PROPRE" : p < .65f ? "SALE" : "MOISI"; } }
 
@@ -550,9 +582,9 @@ namespace Cuisine
         // on rejoue depuis le début de la maison (première scène de la build : la salle de bain)
         public void Restart()
         {
-            CarryScore = 0;
-            if (SceneManager.sceneCountInBuildSettings > 0) SceneManager.LoadScene(0);
-            else SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+            CarryScore = 0; Night.Reset();
+            if (SceneManager.sceneCountInBuildSettings > 0) SceneFader.Load(0);
+            else SceneFader.Load(SceneManager.GetActiveScene().name);
         }
 
         // ça accélère : après chaque tache, le tempo monte un peu et la fenêtre pour frotter se resserre.
@@ -576,6 +608,16 @@ namespace Cuisine
             return true;
         }
 
+        // fin de la cuisine (il t'a trouvé ou entendu) : on enchaîne sur la poursuite, en gardant le score
+        bool GoToChase()
+        {
+            if (string.IsNullOrEmpty(chaseScene) || !Application.CanStreamedLevelBeLoaded(chaseScene)) return false;
+            phase = Phase.Over;
+            CarryScore = score;
+            SceneFader.Load(chaseScene);
+            return true;
+        }
+
         // on passe à la pièce suivante en gardant le score
         public void GoToNextRoom()
         {
@@ -583,7 +625,7 @@ namespace Cuisine
             phase = Phase.Over;
             CarryScore = score;
             sfx.StopMusic();
-            SceneManager.LoadScene(nextScene);
+            SceneFader.Load(nextScene);
         }
 
         Vector3 SoapPos(float dy) => new Vector3(soap.X, soap.Y + dy, 0);

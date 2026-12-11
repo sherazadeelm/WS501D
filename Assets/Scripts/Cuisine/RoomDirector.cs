@@ -13,6 +13,17 @@ namespace Cuisine
         public Transform killer;
         public Transform killerHead;
 
+        // position de repos de la tête (relevée au premier usage : elle dépend de la silhouette construite)
+        Vector3 headBase; bool headBaseSet;
+        protected Vector3 HeadBase
+        {
+            get { if (!headBaseSet && killerHead) { headBase = killerHead.localPosition; headBaseSet = true; } return headBase; }
+        }
+
+        // chaque nuit, ses visites arrivent plus tôt et plus souvent (×1 la 1re nuit, jusqu'à ×0,6)
+        protected static float NightPace => Night.Shrink(.08f, .6f);
+        protected static int Paced(int beat) => Mathf.Max(4, Mathf.RoundToInt(beat * NightPace));
+
         [HideInInspector] public int stage;
 
         // surveillance : avertissement (watchWarn → watchFrom), puis il regarde (watchFrom → watchUntil)

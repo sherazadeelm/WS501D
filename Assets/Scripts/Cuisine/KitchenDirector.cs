@@ -64,12 +64,12 @@ namespace Cuisine
             // il vient régulièrement à la fenêtre : un avertissement, puis il regarde quelques temps.
             // Parties aléatoires : il revient à des moments imprévisibles, plus souvent quand la pièce est presque propre,
             // et l'avertissement est parfois très court.
-            if (stage >= 1 && nextWatchBeat < 0) nextWatchBeat = n + Random.Range(6, 14);
+            if (stage >= 1 && nextWatchBeat < 0) nextWatchBeat = n + Paced(Random.Range(6, 14));
             bool due = rnd ? n >= nextWatchBeat : n % 16 == 10;
             if (stage >= 1 && stage < 3 && due && game.alertUntil == 0 && !(watchUntil > 0 && Now < watchUntil + Spb * 4))
             {
                 kMode = KMode.None;
-                if (rnd) { StartWatch(Random.Range(3, 7) + stage, Random.value < .35f ? 1 : 2); nextWatchBeat = n + Random.Range(12, 23) - stage * 2; }
+                if (rnd) { StartWatch(Random.Range(3, 7) + stage, Random.value < .35f ? 1 : 2); nextWatchBeat = n + Paced(Random.Range(12, 23) - stage * 2); }
                 else StartWatch(4 + stage, 2);
                 game.hud.Pop("… IL S'APPROCHE DE LA FENÊTRE", "#ff6a3c");
             }
@@ -89,7 +89,7 @@ namespace Cuisine
         // il t'a vu : la jauge de bruit est pleine, il arrive
         protected override void OnCaught(string why)
         {
-            game.hud.Banner("IL T'A VU", why, 1.8f, "#ff4040");
+            game.hud.Banner(WatchActive(Now) ? "" : "IL T'A VU", why, 1.8f, "#ff4040");   // pendant la surveillance, déjà au centre
             game.noise = 100;
         }
 
@@ -139,7 +139,7 @@ namespace Cuisine
                 killer.rotation = Quaternion.identity;
             }
             else if (m == KMode.Door || m == KMode.None) killer.gameObject.SetActive(false);
-            if (killerHead) killerHead.localPosition = new Vector3(0, 3.5f + Mathf.Sin(ts * 2.5f) * .03f, -.12f);
+            if (killerHead) killerHead.localPosition = HeadBase + Vector3.up * (Mathf.Sin(ts * 2.5f) * .03f);
 
             // la porte du fond tremble
             if (endDoor.gameObject.activeSelf)
