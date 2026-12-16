@@ -28,7 +28,8 @@ namespace Cuisine
         // temps passé sur l'écran d'attente, compté image par image : au lancement, Time.unscaledTime fait un saut
         // de plusieurs secondes (chargement), ce qui lançait la démo presque tout de suite
         float waited;
-        TextMeshProUGUI cta, caption;
+        TextMeshProUGUI cta, caption, board;
+        UnityEngine.UI.Image boardBack;
 
         public void Init(CuisineGame g, InputActionMap m)
         {
@@ -42,6 +43,19 @@ namespace Cuisine
             cta.color = CuisineArt.Hex("#f2c94c");
             caption.color = CuisineArt.Hex("#bfe3ff");
             cta.text = caption.text = "";
+            // tableau des rangs de l'écran d'attente : meilleur rang du jour et record de la borne
+            // un fond sombre derrière, pour le lire sur le décor (une seule image, sans transparence plein écran)
+            var panel = new GameObject("RangsFond", typeof(RectTransform)).AddComponent<UnityEngine.UI.Image>();
+            var pr = panel.rectTransform; pr.SetParent(root, false);
+            pr.anchorMin = pr.anchorMax = pr.pivot = new Vector2(.5f, 1);
+            pr.anchoredPosition = new Vector2(0, -620); pr.sizeDelta = new Vector2(900, 190);
+            panel.color = new Color(0, 0, 0, .62f); panel.raycastTarget = false;
+            boardBack = panel;
+            board = MakeText("RangsAttente", root, g.hud.font, 44, new Vector2(0, -636), new Vector2(1600, 160));
+            board.color = CuisineArt.Hex("#e8e2d6");
+            board.lineSpacing = 12;
+            board.text = "<color=#f2c94c>MEILLEURS RANGS · " + DailyNight.Label + "</color>\n" + RoomRank.Line(true)
+                       + "\n<size=80%><color=#cfc6b8>RECORD DE LA BORNE   " + RoomRank.Line(false) + "</color></size>";
         }
 
         // l'écran d'attente demande-t-il de lancer la démo ?
@@ -58,6 +72,7 @@ namespace Cuisine
             if (!Active)
             {
                 cta.text = caption.text = "";
+                board.enabled = boardBack.enabled = game.phase == CuisineGame.Phase.Wait;
                 if (game.phase == CuisineGame.Phase.Wait) waited += Mathf.Min(Time.unscaledDeltaTime, .1f);
                 return;
             }
@@ -65,6 +80,7 @@ namespace Cuisine
             // n'importe quel bouton ou un coup de stick : on joue pour de vrai
             if (StartGate.AnyPressed(map)) { Exit(); return; }
 
+            board.enabled = boardBack.enabled = false;
             bool blink = Mathf.FloorToInt(Time.unscaledTime / .6f) % 2 == 0;
             cta.text = "DÉMO · APPUIE SUR UN BOUTON POUR JOUER";
             cta.alpha = blink ? 1 : .35f;

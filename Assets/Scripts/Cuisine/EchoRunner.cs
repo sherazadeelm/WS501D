@@ -205,7 +205,7 @@ namespace Cuisine
                 g.ComboBreak(); g.sfx.Play("squeak"); g.AddNoise(6, t); g.shake = Mathf.Max(g.shake, .06f);
                 g.hud.Pop(best != null && t < NoteTime(best) ? "COUIC ! TROP TÔT" : "COUIC ! PAS DANS LE RYTHME", "#ff9a3c");
                 Regrow();
-                g.PressError(t);
+                g.PressError(t); g.CountMiss();
             }
         }
 
@@ -230,14 +230,14 @@ namespace Cuisine
             if (st.dried && !perfect)
             {
                 // un « bien » sur du sang séché n'enlève rien, mais ne casse pas le combo
-                s.ok = false; g.sfx.Play("dry"); g.hud.Pop("SANG SÉCHÉ : PARFAIT SEULEMENT", "#c46a5a");
+                s.ok = false; g.CountHit(false); g.sfx.Play("dry"); g.hud.Pop("SANG SÉCHÉ : PARFAIT SEULEMENT", "#c46a5a");
                 g.fx.Burst(pos, 5, "#5a1a14"); return;
             }
             s.ok = true; s.perfect = perfect;
             g.water = Mathf.Max(0, g.water - 4);
             g.AddDirt(g.dirtPerHit);     // le sang frotté reste sur le savon
             st.hp -= st.max / notes.Count * (perfect ? 1f : GoodDamage) * 1.05f;
-            g.PressOk();
+            g.PressOk(); g.CountHit(perfect);
             st.lastHit = t;
             g.onBeat++; g.score += Mathf.RoundToInt((perfect ? 100 : 60) * g.Mult);
             int idx = notes.IndexOf(s);
@@ -254,7 +254,7 @@ namespace Cuisine
             var g = game;
             s.judged = true; s.ok = false;
             g.ComboBreak(); g.sfx.Play("squeak"); g.AddNoise(6, t); g.hud.Pop(why, "#ff9a3c"); g.shake = Mathf.Max(g.shake, .06f);
-            Regrow();
+            Regrow(); g.CountMiss();
         }
 
         // un raté : la mousse retombe, la tache reprend un dixième (sans dépasser sa taille de départ)

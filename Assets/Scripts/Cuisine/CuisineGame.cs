@@ -535,7 +535,7 @@ namespace Cuisine
             water = Mathf.Max(0, water - 4); AddDirt(dirtPerHit);
             s.hp -= s.max * (perfect ? .2f : .14f); s.lastHit = t;
             onBeat++; score += Mathf.RoundToInt((perfect ? 150 : 90) * Mult);
-            hud.Pop(perfect ? "COUVERT ! PARFAIT" : "COUVERT !", "#ff9a7a");
+            hud.Pop(perfect ? "COUVERT ! PARFAIT" : "COUVERT !", "#ff9a7a"); CountHit(perfect);
             fx.Burst(StainPos(s, .2f), perfect ? 12 : 7, "#ffb0a0");
             lightBoost = .5f;
             ComboUp(perfect);
@@ -584,6 +584,23 @@ namespace Cuisine
         }
 
         double noiseStealCd;
+
+        // précision de la pièce, pour le rang de fin (voir RoomRank)
+        int hitPerfect, hitGood, hitMiss;
+        public void CountHit(bool perfect) { if (perfect) hitPerfect++; else hitGood++; }
+        public void CountMiss() => hitMiss++;
+        public float Accuracy { get { int n = hitPerfect + hitGood + hitMiss; return n == 0 ? 0 : (hitPerfect + .6f * hitGood) / n; } }
+
+        // pièce propre : le rang, et le meilleur du jour sur la borne (pas pour la démo ni le pilote automatique)
+        void ShowRank()
+        {
+            string r = RoomRank.Of(Accuracy);
+            int pct = Mathf.RoundToInt(Accuracy * 100);
+            bool auto = DemoMode.Active || TrailerFlags.Auto;
+            bool best = !auto && RoomRank.Save(roomTitle, r);
+            hud.Banner("RANG " + r, pct + " % EN RYTHME" + (best ? " · MEILLEUR RANG DU JOUR" : ""), 3f, RoomRank.Color(r), true);
+            Debug.Log($"[Rang] {roomTitle} : {r} ({pct} %, {hitPerfect} parfaits, {hitGood} bien, {hitMiss} ratés){(auto ? " · démo, non enregistré" : "")}");
+        }
 
         // trois coups à côté d'affilée : le savon glisse, plus moyen de frotter pendant un instant (le spam ne paie pas)
         [HideInInspector] public double slipUntil;
@@ -665,7 +682,7 @@ namespace Cuisine
             dirt++; DirtUpdate();
             if (!s.final) pendingSpeedUp = true;
             if (calmRoom && cleaned == 1) EndCalm();
-            if (stains.All(x => x.done)) director.OnRoomCleared();
+            if (stains.All(x => x.done)) { ShowRank(); director.OnRoomCleared(); }
             if (s.final)
             {
                 sfx.Play("slam"); director.BustDoor(soap.X); hud.Flash(.4f, "#ff0010");
