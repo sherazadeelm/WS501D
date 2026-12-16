@@ -61,6 +61,9 @@ namespace Cuisine
         [Tooltip("Salle de bain, 1re nuit : rien ne se passe tant que la première tache n'est pas propre (le motif boucle jusqu'à la réussite, le chrono et le tueur attendent)")]
         public bool calmFirstStain = true;
 
+        [Tooltip("Essai de l'appel et réponse (salle de bain) : numéro de la tache, de gauche à droite à partir de 0, où les gouttes jouent le motif puis où l'on le rejoue seul. 4 = la 5e (au sol, après les leçons et la tache en hauteur). -1 = aucune")]
+        public int callResponseStain = 4;
+
         [Header("Complications")]
         [Tooltip("Grand Bain disponible (sur le bouton pouvoir, quand la jauge est pleine)")]
         public bool allowGrandBain = true;
@@ -211,6 +214,8 @@ namespace Cuisine
                 if (st.final) { if (string.IsNullOrEmpty(st.pattern)) st.pattern = "finale"; continue; }
                 if (string.IsNullOrEmpty(st.pattern)) st.pattern = order[k % order.Length];
                 if (driedIdx.Contains(k)) st.MarkDried();
+                // essai de l'appel et réponse : salle de bain seulement, sur une tache choisie (ni séchée ni la grande flaque)
+                st.callResponse = patternSet == "bathroom" && k == CallResponseIndex && !st.dried;
                 k++;
             }
             foreach (var w in waters) w.SetCapacity(puddleCapacity);
@@ -248,6 +253,7 @@ namespace Cuisine
         }
 
         DemoMode demo;
+        int CallResponseIndex => patternSet == "bathroom" ? callResponseStain : -1;
 
         double waitDsp;
         bool scoreAsked;
