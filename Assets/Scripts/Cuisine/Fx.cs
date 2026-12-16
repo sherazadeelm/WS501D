@@ -47,7 +47,7 @@ namespace Cuisine
                 float k = w.time / w.dur, r = 2 * (1 + k * w.max);
                 w.t.localScale = new Vector3(r, r, 1);
                 var c = w.m.GetColor("_BaseColor"); c.a = Mathf.Max(0, .85f * (1 - k)); w.m.SetColor("_BaseColor", c);
-                if (k >= 1) { Destroy(w.t.gameObject); waves.RemoveAt(i); }
+                if (k >= 1) { Destroy(w.m); Destroy(w.t.gameObject); waves.RemoveAt(i); }   // la copie du matériau aussi (sinon elle fuit)
                 else waves[i] = w;
             }
         }

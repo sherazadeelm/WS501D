@@ -47,6 +47,7 @@ namespace Cuisine
             startTime = Time.time;
             canvasRect = (RectTransform)transform;
             cam = Camera.main;
+            foreach (var v in new[] { bannerTitle, bigText, endTitle }) TitleFont.Use(v);   // gros titres : la typo du titre du jeu
             popBase = pop.Rect.anchoredPosition;
             bigBase = bigText.Rect.anchoredPosition;
             pop.Alpha = 0; bigText.Alpha = 0; bannerTitle.Alpha = 0; bannerSub.Alpha = 0;
@@ -283,7 +284,7 @@ namespace Cuisine
 
             // centre : indication, signal de frappe, messages
             hint = Txt("Indication", root, new Vector2(.5f, 1), new Vector2(0, -400), new Vector2(1700, 120), 42, beat, TextAlignmentOptions.Top, "");
-            hint.main.enableWordWrapping = hint.red.enableWordWrapping = hint.cyan.enableWordWrapping = true;
+            hint.main.textWrappingMode = hint.red.textWrappingMode = hint.cyan.textWrappingMode = TextWrappingModes.Normal;
             var cue = Rect("Signal", root, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, .5f), new Vector2(0, 274), new Vector2(92, 92));
             cueRing = Img("Anneau", cue, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, ring, beat);
             cueBtn = Img("Bouton", cue, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, circle, CuisineArt.Hex("#3a2a06"));
@@ -295,7 +296,7 @@ namespace Cuisine
             bigText = Txt("GrosTexte", root, new Vector2(.5f, 1), new Vector2(0, -367), new Vector2(1900, 170), 154, Color.white, TextAlignmentOptions.Top, "");
             bannerTitle = Txt("BanniereTitre", root, new Vector2(.5f, 1), new Vector2(0, -238), new Vector2(1900, 130), 120, Color.white, TextAlignmentOptions.Top, "");
             bannerSub = Txt("BanniereSous", root, new Vector2(.5f, 1), new Vector2(0, -372), new Vector2(1600, 100), 40, CuisineArt.Hex("#e4dfcf"), TextAlignmentOptions.Top, "");
-            bannerSub.main.enableWordWrapping = bannerSub.red.enableWordWrapping = bannerSub.cyan.enableWordWrapping = true;
+            bannerSub.main.textWrappingMode = bannerSub.red.textWrappingMode = bannerSub.cyan.textWrappingMode = TextWrappingModes.Normal;
             pop = Txt("Pop", root, new Vector2(.5f, .5f), new Vector2(0, -22), new Vector2(1600, 90), 75, Color.white, TextAlignmentOptions.Center, "", new Vector2(.5f, .5f));
 
             // goutte d'eau au-dessus du savon et balise au-dessus de la flaque
@@ -362,7 +363,7 @@ namespace Cuisine
             var r = Rect(name, parent, Vector2.zero, Vector2.one, new Vector2(.5f, .5f), new Vector2(dx, 0), Vector2.zero);
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             t.font = font; t.fontSize = fs; t.color = c; t.alignment = align;
-            t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false;
+            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false;
             t.characterSpacing = 4;
             return t;
         }

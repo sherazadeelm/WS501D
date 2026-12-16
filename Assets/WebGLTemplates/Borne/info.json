@@ -1,0 +1,10 @@
+{
+  "name": "He's Still Inside",
+  "description": "Un savon nettoie une scène de crime en rythme, dans une maison où le tueur est encore là. Chaque bruit peut l'attirer.",
+  "creator": "Shéra, Houroiti, Thaïs, Myriam, Simon",
+  "year": 2026,
+  "type": "Rythme / Horreur",
+  "players": "1",
+  "catchphrase": "Il est toujours là",
+  "config": { "scoreType": "score", "scoreSort": "desc" }
+}

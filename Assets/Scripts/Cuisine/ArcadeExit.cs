@@ -16,7 +16,7 @@ namespace Cuisine
         [Tooltip("Secondes sans action avant le retour automatique au menu")]
         public float idleSeconds = 60f;
 
-        InputAction quit, move;
+        InputAction quit, move, jump, crouch;
         float lastInput;
         bool leaving;
         System.IDisposable anyButton;
@@ -30,6 +30,7 @@ namespace Cuisine
             var map = controls.FindActionMap("Cuisine", true);
             quit = map.FindAction("Quit", true);
             move = map.FindAction("Move", true);
+            jump = map.FindAction("Jump", true); crouch = map.FindAction("Crouch", true);
             map.Enable();
             lastInput = Time.unscaledTime;
             // n'importe quel bouton (clavier, manette, stick d'arcade) remet le compteur à zéro ;
@@ -42,7 +43,8 @@ namespace Cuisine
         void Update()
         {
             if (leaving) return;
-            if (Mathf.Abs(move.ReadValue<float>()) > .01f || TrailerFlags.Auto) lastInput = Time.unscaledTime;   // le pilote automatique (tournage) compte comme quelqu'un qui joue
+            // stick dans les deux axes (au-delà de la zone morte des liaisons) ; le pilote automatique (tournage) compte comme quelqu'un qui joue
+            if (Mathf.Abs(move.ReadValue<float>()) > .01f || jump.IsPressed() || crouch.IsPressed() || TrailerFlags.Auto) lastInput = Time.unscaledTime;
             if (quit.WasPressedThisFrame()) GoToMenu("bouton blanc");
             else if (Time.unscaledTime - lastInput > idleSeconds) GoToMenu("inactivité");
         }

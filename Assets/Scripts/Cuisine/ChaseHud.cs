@@ -110,6 +110,7 @@ namespace Cuisine
             againBtn = Img("Rejouer", end, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -280), new Vector2(260, 70), null, CuisineArt.Hex("#e3202c"));
             againLabel = Txt("Texte", againBtn.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(420, 70), 44, Color.white, TextAlignmentOptions.Center, "REJOUER", new Vector2(.5f, .5f));
             endCta = Txt("Appuie", end, new Vector2(.5f, .5f), new Vector2(0, -370), new Vector2(1000, 50), 36, Gold, TextAlignmentOptions.Center, "ESPACE OU BOUTON A", new Vector2(.5f, .5f));
+            foreach (var v in new[] { bannerTitle, bigText, endTitle }) TitleFont.Use(v);   // gros titres : la typo du titre du jeu
             endGroup.alpha = 0; end.gameObject.SetActive(false);
         }
 
@@ -251,7 +252,7 @@ namespace Cuisine
             var r = Rect(name, parent, anchor, anchor, anchor, pos, box);
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             t.font = font; t.fontSize = size; t.alignment = align; t.color = Color.white;
-            t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false; t.characterSpacing = 4;
+            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false; t.characterSpacing = 4;
             return t;
         }
 
@@ -273,7 +274,7 @@ namespace Cuisine
             var r = Rect(name, parent, Vector2.zero, Vector2.one, new Vector2(.5f, .5f), new Vector2(dx, 0), Vector2.zero);
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             t.font = font; t.fontSize = fs; t.color = c; t.alignment = align;
-            t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false; t.characterSpacing = 4;
+            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false; t.characterSpacing = 4;
             return t;
         }
     }

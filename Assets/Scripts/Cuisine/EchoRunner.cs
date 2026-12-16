@@ -138,7 +138,8 @@ namespace Cuisine
             return Mathf.Clamp01(1 - (float)best);
         }
 
-        public void Stop() { stain = null; notes.Clear(); }
+        // les gouttes et le décompte déjà programmés sont annulés (les notes d'un motif fini ont toutes déjà sonné)
+        public void Stop() { stain = null; notes.Clear(); if (game && game.sfx) game.sfx.CancelScheduledSfx(); }
 
         // ---------------- appuis ----------------
         public void Press(double t)

@@ -21,6 +21,7 @@ namespace Cuisine
         int musicNext;
         // pistes à part pour les effets calés sur le rythme (gouttes, décompte) : ils ne coupent jamais la musique
         readonly List<AudioSource> beatSfxPool = new List<AudioSource>();
+        readonly List<double> beatSfxAt = new List<double>();   // heure audio de départ programmée de chaque piste
         int beatSfxNext;
         readonly Dictionary<string, AudioClip> clips = new Dictionary<string, AudioClip>();
         readonly Dictionary<string, AudioClip[]> variants = new Dictionary<string, AudioClip[]>();
@@ -43,7 +44,8 @@ namespace Cuisine
             sr = AudioSettings.outputSampleRate;
             sfxSrc = gameObject.AddComponent<AudioSource>();
             sfxSrc.playOnAwake = false;
-            for (int i = 0; i < 28; i++)
+            // 36 pistes : une mesure complète (jusqu'à 26 sons) sans couper la nappe d'accords, qui dure 4,2 temps
+            for (int i = 0; i < 36; i++)
             {
                 var s = gameObject.AddComponent<AudioSource>();
                 s.playOnAwake = false;
@@ -54,6 +56,7 @@ namespace Cuisine
                 var s = gameObject.AddComponent<AudioSource>();
                 s.playOnAwake = false;
                 beatSfxPool.Add(s);
+                beatSfxAt.Add(0);
             }
             BuildSfx();
             if (diagnostics) Debug.Log($"[Audio] {clips.Count} sons générés en {sw.ElapsedMilliseconds} ms · {sr} Hz · dspTime={AudioSettings.dspTime:0.000}");
@@ -85,6 +88,7 @@ namespace Cuisine
 
         void Schedule(string name, double dsp)
         {
+            if (AudioClock.Silent) return;   // sans son : rien à programmer
             if (!clips.TryGetValue(name, out var c)) return;
             var s = musicPool[musicNext];
             musicNext = (musicNext + 1) % musicPool.Count;
@@ -98,14 +102,24 @@ namespace Cuisine
         // Effet calé sur l'horloge audio (gouttes du robinet, décompte) : il tombe pile sur le temps voulu.
         public void ScheduleSfx(string name, double dsp, float vol = 1f)
         {
+            if (AudioClock.Silent) return;
             if (!clips.TryGetValue(name, out var c)) return;
             var s = beatSfxPool[beatSfxNext];
+            beatSfxAt[beatSfxNext] = dsp;
             beatSfxNext = (beatSfxNext + 1) % beatSfxPool.Count;
             s.Stop();
             s.clip = c;
             s.volume = masterVolume * sfxVolume * vol;
             s.PlayScheduled(dsp);
             scheduledCount++;
+        }
+
+        // annule les effets calés sur le rythme qui n'ont pas encore commencé (motif interrompu : plus de gouttes fantômes)
+        public void CancelScheduledSfx()
+        {
+            double now = AudioSettings.dspTime;
+            for (int i = 0; i < beatSfxPool.Count; i++)
+                if (beatSfxAt[i] > now) { beatSfxPool[i].Stop(); beatSfxAt[i] = 0; }
         }
 
         public void StopMusic()
@@ -208,6 +222,130 @@ namespace Cuisine
             }
             b = Buf(1.2f); Noise(b, .03f, 1f, Filt.BP, 1800, .1f, 2); Osc(b, .03f, 392, 1f, Wave.Sine, .04f); Add("stream", b);
             b = Buf(.5f); float[] ep = { 784, 988, 1175, 1568 }; for (int k = 0; k < 4; k++) Osc(b, k * .06f, ep[k], .2f, Wave.Tri, .09f); Add("echoPerfect", b);
+            BuildScary();
+        }
+
+        // ---------------- sons qui font peur ----------------
+        // Graves et étouffés plutôt qu'aigus : coups dans les murs, grattements, chuchotements, grognements.
+        void BuildScary()
+        {
+            float[] b;
+            // screamer : cri rauque désaccordé qui retombe, souffle saturé, coup sourd dans le grave
+            b = Buf(1.4f); Shriek(b, 1.25f, .5f); Kick(b, 0, 1, 70, 24); Noise(b, 0, .9f, Filt.LP, 400, .5f); Drive(b, 2.2f, .9f); Add("screamer", b);
+            b = Buf(.45f); GlitchBuzz(b, .4f, .22f); Add("glitch", b);
+            b = Buf(2.4f); Whisper(b, 2.2f, .55f); Add("whisper", b);
+            b = Buf(1.6f); Scratch(b, 1.4f, .5f); Add("scratch", b);
+            b = Buf(1f); for (int k = 0; k < 3; k++) { Kick(b, k * .24f, .75f, 75, 36); Noise(b, k * .24f, .12f, Filt.LP, 500, .35f); } Add("knock3", b);
+            b = Buf(2.8f); Groan(b, 2.6f, .32f); Add("groan", b);
+            b = Buf(1f); Kick(b, 0, .9f, 58, 26); Noise(b, 0, .6f, Filt.LP, 180, .5f); Add("thud", b);
+            b = Buf(2f); Osc(b, 0, 90, 1.8f, Wave.Sine, .8f, 24); Noise(b, 0, 1.6f, Filt.LP, 140, .45f); Osc(b, 0, 180, 1.4f, Wave.Saw, .06f, 60, .005f, Filt.LP, 600, 120, 1.4f); Add("boom", b);
+            b = Buf(.7f); Kick(b, 0, .9f, 62, 34); Kick(b, .2f, .6f, 58, 32); Add("heart", b);
+            b = Buf(2.3f); Osc(b, 0, 330, 1.9f, Wave.Saw, .03f, 300, .35f, Filt.BP, 900, 700, 2f); Osc(b, 0, 349, 1.9f, Wave.Saw, .025f, 290, .35f, Filt.BP, 900, 700, 2f); Noise(b, 0, 2f, Filt.BP, 250, .18f, 2, 180); Add("creakLong", b);
+        }
+
+        // cri : scies désaccordées avec un vibrato nerveux, qui retombent, dans un passe-bande médium
+        void Shriek(float[] b, float dur, float vol)
+        {
+            float[] fs = { 470, 498, 523, 740 };
+            double[] ph = new double[fs.Length];
+            var bq = new Biquad(); bq.Set(Filt.BP, 1300, .9f, sr);
+            var nq = new Biquad(); nq.Set(Filt.BP, 2000, .6f, sr);
+            int n = Mathf.Min(b.Length, (int)(dur * sr));
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / sr, u = t / dur;
+                float g = vol * Mathf.Min(1, t / .02f) * (1 - u * u);
+                float x = 0;
+                for (int k = 0; k < fs.Length; k++)
+                {
+                    float f = fs[k] * (1 - .35f * u) * (1 + .035f * Mathf.Sin(2 * Mathf.PI * 7.5f * t + k));
+                    ph[k] += f / sr; x += Shape(Wave.Saw, ph[k]) * .3f;
+                }
+                b[i] += (bq.Run(x) * 1.6f + nq.Run((float)(rnd.NextDouble() * 2 - 1)) * .6f) * g;
+            }
+        }
+
+        // saturation douce (tanh), pour un son sale et compact
+        static void Drive(float[] b, float k, float outVol)
+        {
+            float norm = (float)Math.Tanh(k);
+            for (int i = 0; i < b.Length; i++) b[i] = (float)Math.Tanh(b[i] * k) / norm * outVol;
+        }
+
+        // grésillement numérique : morceaux de bourdonnement et de bruit écrasé, coupés au hasard
+        void GlitchBuzz(float[] b, float dur, float vol)
+        {
+            int n = Mathf.Min(b.Length, (int)(dur * sr)), chunk = sr / 40;
+            float[] fq = { 50, 100, 150, 400 };
+            int mode = 0; float f = 50, hold = 0; double ph = 0;
+            for (int i = 0; i < n; i++)
+            {
+                if (i % chunk == 0) { mode = rnd.Next(4); f = fq[rnd.Next(fq.Length)]; }
+                float t = (float)i / sr, g = vol * (1 - t / dur);
+                float x;
+                if (mode == 0) x = 0;
+                else if (mode == 1) { ph += f / sr; x = Shape(Wave.Square, ph); }
+                else { if (i % (mode == 2 ? 24 : 6) == 0) hold = (float)(rnd.NextDouble() * 2 - 1); x = hold; }
+                b[i] += x * g;
+            }
+        }
+
+        // chuchotement : bruit filtré haut, découpé en syllabes
+        void Whisper(float[] b, float dur, float vol)
+        {
+            var bq = new Biquad(); var lo = new Biquad(); lo.Set(Filt.BP, 1300, 2, sr);
+            int n = Mathf.Min(b.Length, (int)(dur * sr));
+            var starts = new List<(float s, float l, float a)>();
+            for (float s0 = .05f; s0 < dur - .2f; s0 += .16f + (float)rnd.NextDouble() * .2f)
+                starts.Add((s0, .1f + (float)rnd.NextDouble() * .16f, .5f + (float)rnd.NextDouble() * .5f));
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / sr;
+                if ((i & 31) == 0) bq.Set(Filt.BP, 2600 + 1500 * Mathf.Sin(t * 3.1f) * Mathf.Sin(t * 1.7f), 3, sr);
+                float env = 0;
+                foreach (var st in starts) if (t >= st.s && t < st.s + st.l) { float u = (t - st.s) / st.l; env = Mathf.Max(env, st.a * Mathf.Sin(Mathf.PI * u)); }
+                float fade = Mathf.Min(1, t / .3f) * Mathf.Min(1, (dur - t) / .4f);
+                float x = (float)(rnd.NextDouble() * 2 - 1);
+                b[i] += (bq.Run(x) + lo.Run(x) * .35f) * env * fade * vol;
+            }
+        }
+
+        // ongles sur le bois : coups de bruit serrés, irréguliers
+        void Scratch(float[] b, float dur, float vol)
+        {
+            var hi = new Biquad(); hi.Set(Filt.BP, 3200, 2.5f, sr);
+            var mid = new Biquad(); mid.Set(Filt.BP, 900, 1.5f, sr);
+            int n = Mathf.Min(b.Length, (int)(dur * sr));
+            float next = 0, start = -1, len = .1f, amp = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / sr;
+                if (t >= next)
+                {
+                    start = t; len = .06f + (float)rnd.NextDouble() * .09f;
+                    amp = rnd.NextDouble() < .15 ? 0 : .5f + (float)rnd.NextDouble() * .5f;
+                    next = t + len + (float)rnd.NextDouble() * .05f;
+                }
+                float u = (t - start) / len, g = u < 1 ? amp * (1 - u) * (1 - u) * Mathf.Min(1, u * 20) : 0;
+                float x = (float)(rnd.NextDouble() * 2 - 1);
+                b[i] += (hi.Run(x) + mid.Run(x) * .5f) * g * vol * Mathf.Min(1, (dur - t) / .2f);
+            }
+        }
+
+        // grognement grave, lent et tremblant (quelqu'un derrière le mur)
+        void Groan(float[] b, float dur, float vol)
+        {
+            var bq = new Biquad(); bq.Set(Filt.LP, 380, .9f, sr);
+            double p1 = 0, p2 = 0;
+            int n = Mathf.Min(b.Length, (int)(dur * sr));
+            for (int i = 0; i < n; i++)
+            {
+                float t = (float)i / sr, u = t / dur;
+                float f = 70 * (1 + .06f * Mathf.Sin(2 * Mathf.PI * 1.3f * t) + .02f * Mathf.Sin(2 * Mathf.PI * 11 * t)) * (1 - .15f * u);
+                p1 += f / sr; p2 += f * 1.5f / sr;
+                float g = vol * Mathf.Min(1, t / .5f) * Mathf.Min(1, (dur - t) / .8f);
+                b[i] += bq.Run(Shape(Wave.Saw, p1) + Shape(Wave.Saw, p2) * .4f + (float)(rnd.NextDouble() - .5) * .3f) * g;
+            }
         }
 
         // ---------------- synthèse ----------------

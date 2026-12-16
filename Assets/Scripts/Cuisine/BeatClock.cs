@@ -21,7 +21,7 @@ namespace Cuisine
 
         double lastDsp, lastDspReal;
 
-        public void StartAt(double delay) { T0 = AudioSettings.dspTime + delay; }
+        public void StartAt(double delay) { T0 = AudioClock.Dsp + delay; }
 
         // change le tempo en gardant le numéro du temps en cours (T0 est recalé : les temps déjà joués ne bougent pas)
         public void SetSpeed(double t, float newSpeed)
@@ -36,7 +36,7 @@ namespace Cuisine
         {
             get
             {
-                double d = AudioSettings.dspTime, r = Time.realtimeSinceStartupAsDouble;
+                double d = AudioClock.Dsp, r = Time.realtimeSinceStartupAsDouble;
                 if (d != lastDsp) { lastDsp = d; lastDspReal = r; }
                 return d + Math.Min(r - lastDspReal, 0.05);
             }

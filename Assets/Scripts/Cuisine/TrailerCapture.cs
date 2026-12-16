@@ -43,6 +43,10 @@ namespace Cuisine
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb == null) return;
             if (kb.f9Key.wasPressedThisFrame) { if (rec) StopRec(); else StartRec(); }
+            // essayer les screamers dans l'éditeur : F6 visage, F7 yeux, F5 glitch seul
+            if (kb.f6Key.wasPressedThisFrame) Screamer.Play(Screamer.Kind.Face, .9f);
+            if (kb.f7Key.wasPressedThisFrame) Screamer.Play(Screamer.Kind.Eyes, .75f);
+            if (kb.f5Key.wasPressedThisFrame) Screamer.Play(Screamer.Kind.Glitch, .45f);
             if (kb.f10Key.wasPressedThisFrame) { TrailerFlags.Auto = !TrailerFlags.Auto; Debug.Log("[Bande-annonce] pilote automatique : " + (TrailerFlags.Auto ? "OUI" : "non")); }
             if (kb.f11Key.wasPressedThisFrame || kb.f8Key.wasPressedThisFrame || kb.hKey.wasPressedThisFrame) { TrailerFlags.NoHud = !TrailerFlags.NoHud; Debug.Log("[Bande-annonce] interface cachée : " + (TrailerFlags.NoHud ? "OUI" : "non")); hudSync = 0; }
             // les interfaces sont reconstruites à chaque scène : on recache régulièrement

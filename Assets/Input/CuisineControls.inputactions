@@ -367,7 +367,7 @@
                 {
                     "name": "",
                     "id": "a53395d2-8787-4181-883b-c4904163c5d5",
-                    "path": "<Joystick>/trigger",
+                    "path": "<Joystick>/Button 1",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
@@ -422,7 +422,7 @@
                 {
                     "name": "",
                     "id": "d897c3cf-9d61-4d29-ba94-299c78ac36a2",
-                    "path": "<Joystick>/button2",
+                    "path": "<Joystick>/Button 2",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
@@ -477,7 +477,18 @@
                 {
                     "name": "",
                     "id": "9c0d598f-4116-4240-86a4-1c8bc155c8dd",
-                    "path": "<Joystick>/trigger",
+                    "path": "<Joystick>/Button 1",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Submit",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "3d8531f9-6181-47f5-b4aa-d491d02f757c",
+                    "path": "<Joystick>/Button 7",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
@@ -510,7 +521,7 @@
                 {
                     "name": "",
                     "id": "1121a084-8cea-4c83-a313-64aaa530e3e6",
-                    "path": "<Joystick>/button9",
+                    "path": "<Joystick>/Button 9",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
@@ -565,7 +576,18 @@
                 {
                     "name": "",
                     "id": "501c8750-0e53-40de-ae2d-56ed6d04794f",
-                    "path": "<Joystick>/button3",
+                    "path": "<Joystick>/Button 3",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "Look",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "980fdb9a-b174-4894-945c-3f3948900bd3",
+                    "path": "<Keyboard>/h",
                     "interactions": "",
                     "processors": "",
                     "groups": "",

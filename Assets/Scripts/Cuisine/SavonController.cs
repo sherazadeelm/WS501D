@@ -45,7 +45,8 @@ namespace Cuisine
         public float GroundY;
 
         InputAction move, jump, crouch;
-        float holdUp, curSlideSpeed;
+        float holdUp, curSlideSpeed, jumpPressedAt = -1, groundedAt;
+        bool jumped;
         List<SidePlatform> plats;
         List<SideCeiling> ceils;
         List<HideZone> hides;
@@ -69,6 +70,9 @@ namespace Cuisine
             shineMat = shine.material;
             ringMat = beatRing.material;
             X = transform.position.x; Y = 0;
+            // saut un peu plus haut : la barre à serviettes (1,34 m) était tout juste à portée,
+            // et ratée quand le jeu tourne lentement sur la borne
+            jumpSpeed = Mathf.Max(jumpSpeed, 8.4f);
             bubble.gameObject.SetActive(false);
         }
 
@@ -81,7 +85,12 @@ namespace Cuisine
             float ax = move.ReadValue<float>();
             int dirIn = ax > .5f ? 1 : ax < -.5f ? -1 : 0;
 
-            if (jump.WasPressedThisFrame()) Jump(t, g);
+            // appui gardé un court instant (sauter juste avant d'atterrir marche),
+            // et saut encore permis juste après avoir quitté le bord d'un meuble
+            float now = Time.unscaledTime;
+            if (jump.WasPressedThisFrame()) jumpPressedAt = now;
+            if (Grounded) { groundedAt = now; jumped = false; }
+            if (jumpPressedAt >= 0 && now - jumpPressedAt < .18f && !jumped && now - groundedAt < .12f) { jumpPressedAt = -1; Jump(t, g); }
             if (crouch.WasPressedThisFrame() && V > 3.5f) Slide(t, g);
             sliding = Sliding(t);
 
@@ -93,13 +102,14 @@ namespace Cuisine
             else holdUp = 0;
             Vx += (target - Vx) * Mathf.Min(1, dt * (sliding ? 2.5f : 9f));
             SidePhysics(dt, sliding);
-            Hidden = Crouch && Y < .1f && hides.Any(h => X > h.x1 && X < h.x2);
+            Hidden = false;
+            if (Crouch && Y < .1f) foreach (var h in hides) if (X > h.x1 && X < h.x2) { Hidden = true; break; }
         }
 
         void Jump(double t, CuisineGame g)
         {
-            if (!Grounded || t < SlideUntil) return;
-            Vy = jumpSpeed; Grounded = false;
+            if (t < SlideUntil) return;
+            Vy = jumpSpeed; Grounded = false; jumped = true;
             g.sfx.Play("jump");
         }
 
@@ -121,7 +131,9 @@ namespace Cuisine
         void SidePhysics(float dt, bool sliding)
         {
             float R = .62f * Size, H0 = .72f * Size;
-            bool under = ceils.Any(c => X + R * .5f > c.x1 && X - R * .5f < c.x2 && Y < c.bottom && Y + H0 > c.bottom);
+            // boucles simples : pas de LINQ avec capture à chaque image (ramasse-miettes sur la borne)
+            bool under = false;
+            foreach (var c in ceils) if (X + R * .5f > c.x1 && X - R * .5f < c.x2 && Y < c.bottom && Y + H0 > c.bottom) { under = true; break; }
             if (under && !sliding) Crouch = true;
             float h = (sliding ? .36f : Crouch ? .42f : .72f) * Size;
             float nx = X + Vx * dt;

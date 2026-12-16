@@ -121,7 +121,7 @@ namespace Cuisine
 
         public double Spb => clock.Spb;
         public float Mult => 1 + Mathf.Min(3, Mathf.Floor(combo / 5f) * .5f);
-        public int Layers => Time.timeAsDouble < ultiMusicUntil ? 3 : (combo >= 3 ? 1 : 0) + (combo >= 8 ? 1 : 0) + (combo >= 15 ? 1 : 0);
+        public int Layers => clock.Now < ultiMusicUntil ? 3 : (combo >= 3 ? 1 : 0) + (combo >= 8 ? 1 : 0) + (combo >= 15 ? 1 : 0);
         double ultiMusicUntil;
         public bool FinalLocked => director.FinalLocked;
 
@@ -148,9 +148,12 @@ namespace Cuisine
         {
             ApplyNight();
             var map = controls.FindActionMap("Cuisine", true);
+            gameMap = map;
+            StickFix.Apply(controls);
             scrub = map.FindAction("Scrub", true);
-            scrub.performed += ctx => scrubPresses.Enqueue(ctx.time);
-            scrub.canceled += ctx => scrubReleases.Enqueue(ctx.time);
+            // l'asset des contrôles survit aux changements de scène : on se désabonne dans OnDestroy
+            scrub.performed += OnScrubPerformed;
+            scrub.canceled += OnScrubCanceled;
             power = map.FindAction("Power", true);
             submit = map.FindAction("Submit", true);
             map.Enable();
@@ -208,14 +211,22 @@ namespace Cuisine
             DirtUpdate();
 
             sfx.BuildMusic(Spb);
+            // bruits qui font peur, de temps en temps
+            var fr = gameObject.AddComponent<Frissons>();
+            fr.sfx = sfx; fr.active = () => phase == Phase.Play;
             // Le navigateur bloque l'audio jusqu'à la première touche : dspTime reste figé.
             // On attend qu'il avance pour démarrer le rythme (immédiat dans l'éditeur).
             phase = Phase.Wait;
             waitDsp = AudioSettings.dspTime;
-            hud.Banner(roomTitle, "Appuie sur une touche", 3600f, "#ffffff");
+            firstRoom = SceneManager.GetActiveScene().buildIndex == 0;
+            hud.Banner(roomTitle, firstRoom ? "Appuie sur un bouton · ou pousse le stick vers le HAUT" : "Appuie sur une touche", 3600f, "#ffffff");
         }
 
         double waitDsp;
+        bool scoreAsked;
+        InputActionMap gameMap;
+        readonly StartGate gate = new StartGate();
+        bool firstRoom;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         [System.Runtime.InteropServices.DllImport("__Internal")] static extern int BrowserAudioRunning();
@@ -226,12 +237,16 @@ namespace Cuisine
 
         void Begin()
         {
+            // réglages du back-office de la borne (extradata Anatidae) : 1 = normal
+            clock.speed = Anatidae.Speed; maxSpeed *= Anatidae.Speed;
+            clock.windowMs *= Anatidae.Tolerance; minWindowMs *= Anatidae.Tolerance;
+            noiseSpeed *= Anatidae.Noise;
             clock.StartAt(.15);
             nextBeat = clock.T0;
             phase = Phase.Play;
             foreach (var s in stains) s.lastHit = clock.T0;
             hud.Banner(Night.Level > 0 ? roomTitle + " · " + Night.Label : roomTitle,
-                Night.Level > 0 ? "Il revient. Plus vite, plus souvent. " + roomIntro : roomIntro, 3.4f, "#ffffff");
+                Night.Level > 0 ? "Il revient. Plus vite, plus souvent. " + roomIntro : roomIntro, 5f, "#ffffff");
         }
 
         void Update()
@@ -242,23 +257,26 @@ namespace Cuisine
 
             if (phase == Phase.Wait)
             {
-                if (AudioUnlocked()) Begin();
-                else { soap.Visual(t, dt, 0, this); return; }
+                if (firstRoom) StickFix.Calibrate(controls);
+                if (gate.Ready(AudioUnlocked(), StartGate.AnyPressed(gameMap), firstRoom)) Begin();
+                // on peut déjà bouger et sauter pendant qu'on attend le son
+                else { soap.Tick(dt, t, this); soap.Visual(t, dt, 0, this); return; }
             }
 
             // musique : on programme les temps un peu en avance sur l'horloge audio,
             // sans rattraper des temps déjà passés (après un blocage de l'onglet, par exemple)
             if (phase == Phase.Play)
-                while (nextBeat < AudioSettings.dspTime + .12)
+                while (nextBeat < AudioClock.Dsp + .12)
                 {
-                    if (nextBeat < AudioSettings.dspTime - .05) { nextBeat += Spb; beatIdx++; continue; }
+                    if (nextBeat < AudioClock.Dsp - .05) { nextBeat += Spb; beatIdx++; continue; }
                     sfx.ScheduleBeat(beatIdx, nextBeat, Spb, Layers);
                     nextBeat += Spb; beatIdx++;
                 }
 
             if (phase == Phase.Over)
             {
-                if (hud.EndVisible && submit.WasPressedThisFrame()) Restart();
+                if (hud.EndVisible && !scoreAsked) { scoreAsked = true; ScoreEntry.AskIfRecord(hud.font, controls, score); }
+                if (hud.EndVisible && !ScoreEntry.Blocking && submit.WasPressedThisFrame()) Restart();
                 return;
             }
 
@@ -327,7 +345,10 @@ namespace Cuisine
             noise = Mathf.Max(0, noise - decay * dt);
 
             // eau : les flaques remplissent le savon
-            var pud = waters.FirstOrDefault(w => !w.dry && Mathf.Abs(w.X - soap.X) < .85f && Mathf.Abs(w.Y - soap.Y) < .3f);
+            // boucle simple (pas de LINQ avec capture à chaque image : moins de ramasse-miettes sur la borne)
+            WaterPuddle pud = null;
+            foreach (var w in waters)
+                if (!w.dry && Mathf.Abs(w.X - soap.X) < .85f && Mathf.Abs(w.Y - soap.Y) < .3f) { pud = w; break; }
             bool on = pud != null;
             if (on && !onWater && water < 95)
             {
@@ -506,7 +527,7 @@ namespace Cuisine
         // et s'entend dans toute la maison. La grande flaque finale n'est jamais touchée.
         void Ulti()
         {
-            ulti = 0; ultiMusicUntil = Time.timeAsDouble + Spb * 8;
+            ulti = 0; ultiMusicUntil = clock.Now + Spb * 8;
             sfx.Play("ulti"); hud.Flash(.95f, "#ffffff"); shake = .6f;
             hud.BigText("GRAND BAIN !", "#ffffff"); fovKick = 12; lightBoost = 4;
             fx.Wave(SoapPos(0), 4.5f, .8f, Color.white); fx.Wave(SoapPos(0), 3, .6f, CuisineArt.Hex("#bfe6ff"));
@@ -555,7 +576,7 @@ namespace Cuisine
             transUntil = clock.Now + 2.6;
             sfx.StopMusic();
             director.Lunge(soap.X);
-            sfx.Play("scream"); hud.Flash(.8f, "#ff0010"); shake = .35f;
+            Screamer.Play(Screamer.Kind.Face, 1f); shake = .35f;
             hud.Banner(reason, "COURS !", 2.5f, "#e3202c");
         }
 
@@ -564,6 +585,7 @@ namespace Cuisine
             phase = Phase.Over;
             sfx.Play("caught");
             if (score > best) { best = score; PlayerPrefs.SetInt("cuisine-best", best); PlayerPrefs.Save(); }
+            best = Mathf.Max(best, Anatidae.BestOnCabinet);
             string title, sub, col;
             if (endReason == "clean") { title = "CUISINE NETTOYÉE"; sub = "… mais il t'a trouvé. La poursuite arrive bientôt."; col = "#f2c94c"; }
             else if (endReason == "heard") { title = "IL T'A ENTENDU"; sub = "Trop de bruit dans la cuisine."; col = "#e3202c"; }
@@ -583,7 +605,7 @@ namespace Cuisine
         public void Restart()
         {
             CarryScore = 0; Night.Reset();
-            if (SceneManager.sceneCountInBuildSettings > 0) SceneFader.Load(0);
+            if (SceneManager.sceneCountInBuildSettings > 0) SceneFader.Load(Anatidae.StartScene);
             else SceneFader.Load(SceneManager.GetActiveScene().name);
         }
 
@@ -631,6 +653,16 @@ namespace Cuisine
         Vector3 SoapPos(float dy) => new Vector3(soap.X, soap.Y + dy, 0);
         static Vector3 StainPos(Stain s, float dy) => new Vector3(s.X, s.ViewY + dy, s.ViewZ);
 
+        void OnScrubPerformed(InputAction.CallbackContext ctx) => scrubPresses.Enqueue(ctx.time);
+        void OnScrubCanceled(InputAction.CallbackContext ctx) => scrubReleases.Enqueue(ctx.time);
+
         void OnDisable() { controls?.FindActionMap("Cuisine")?.Disable(); }
+
+        void OnDestroy()
+        {
+            if (scrub == null) return;
+            scrub.performed -= OnScrubPerformed;
+            scrub.canceled -= OnScrubCanceled;
+        }
     }
 }

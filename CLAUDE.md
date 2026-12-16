@@ -23,3 +23,5 @@ Réponds toujours en français.
 
 - Les entrées passent par des Input Actions (`Assets/Input/CuisineControls.inputactions`) pour être remappables sur la borne.
 - Les images, sons et modèles 3D sont suivis par Git LFS (voir `.gitattributes`).
+- API de la borne Anatidae (scores top 10 et réglages extradata `vitesse`, `tolerance`, `bruit`, `phase`) : `Assets/Scripts/Cuisine/Anatidae.cs` ; saisie du nom en fin de partie : `ScoreEntry.cs`.
+- Build : menu *Cuisine > Build WebGL pour la borne* → `Builds/hes-still-inside/` (index.html, Build/, info.json, thumbnail.png). Le nom du dossier doit rester `hes-still-inside` (clé de l'API). Doc de la borne : `../BUT3/anatidae-arcade/readme.md`.

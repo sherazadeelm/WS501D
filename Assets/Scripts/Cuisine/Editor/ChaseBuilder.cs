@@ -139,7 +139,7 @@ namespace Cuisine.EditorTools
             var game = jeu.AddComponent<ChaseGame>();
             game.controls = controls; game.clock = clock; game.sfx = sfx; game.fx = fx; game.cam = cam;
             game.soap = soap; game.soapBody = body.transform; game.beatRing = ring.GetComponent<Renderer>(); game.soapLight = soapLight;
-            game.killer = killer; game.killerLight = kl;
+            game.killer = killer; game.killerLight = kl; game.exitLight = exitLight;
             game.wood = wood; game.dark = dark; game.doorLit = doorLit; game.stainMat = stainM; game.ringMat = KitchenBuilder.M("AnneauTache");
             game.waterMat = KitchenBuilder.M("Eau"); game.trailMat = trailM;
 

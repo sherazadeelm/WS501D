@@ -30,6 +30,8 @@ namespace Cuisine
         public Light soapLight;
         public Transform killer;
         public Light killerLight;
+        [Tooltip("Lumière au bout du couloir : allumée seulement à l'approche, pour garder au plus 2 lumières temps réel")]
+        public Light exitLight;
         public Material wood, dark, doorLit, stainMat, ringMat, waterMat, trailMat;
 
         [Header("Règles")]
@@ -95,13 +97,16 @@ namespace Cuisine
         void Start()
         {
             var map = controls.FindActionMap("Cuisine", true);
+            gameMap = map;
+            StickFix.Apply(controls);
             move = map.FindAction("Move", true); jump = map.FindAction("Jump", true); crouch = map.FindAction("Crouch", true);
             scrub = map.FindAction("Scrub", true); power = map.FindAction("Power", true); submit = map.FindAction("Submit", true);
             look = map.FindAction("Look", false);
-            scrub.performed += ctx => scrubPresses.Enqueue(ctx.time);
+            scrub.performed += OnScrubPerformed;   // retiré dans OnDestroy (l'asset survit aux scènes)
             map.Enable();
 
             rng = new System.Random(System.Environment.TickCount);
+            if (!exitLight) { var el = GameObject.Find("Lumiere de la sortie"); if (el) exitLight = el.GetComponent<Light>(); }
             // nuit suivante : plus rapide, plus long, il part plus près et rattrape plus vite
             if (Night.Level > 0)
             {
@@ -118,6 +123,16 @@ namespace Cuisine
             soapBase = soapBody ? soapBody.localScale : Vector3.one;
             arms = killer ? killer.GetComponentsInChildren<Transform>(true).Where(c => c.name == "Bras").ToArray() : new Transform[0];
             if (killer) killer.gameObject.SetActive(true);
+            // taches des séries : la même éclaboussure de sang rouge foncé que dans les pièces
+            var blood = Resources.Load<Texture2D>("Taches/tache_sang");
+            if (blood && stainMat)
+            {
+                stainMat = new Material(stainMat);
+                stainMat.SetTexture("_BaseMap", blood); stainMat.mainTexture = blood;
+                stainMat.SetColor("_BaseColor", Color.white);
+                if (stainMat.HasProperty("_Cutoff")) stainMat.SetFloat("_Cutoff", .3f);
+                stainMat.SetColor("_EmissionColor", CuisineArt.Hex("#3a0507"));
+            }
             BuildCorridor();
 
             hud.Build(this);
@@ -136,13 +151,24 @@ namespace Cuisine
         bool AudioUnlocked() => AudioSettings.dspTime > waitDsp + .05;
 #endif
 
+        InputActionMap gameMap;
+        readonly StartGate gate = new StartGate();
+
         void Begin()
         {
+            // réglages du back-office de la borne (extradata Anatidae) : 1 = normal
+            clock.speed = Anatidae.Speed;
+            clock.windowMs *= Anatidae.Tolerance;
             // quatre temps de décompte (3, 2, 1, COURS !) avant le départ
             clock.StartAt(4 * Spb + .1);
             nextBeat = clock.T0 - 4 * Spb; beatIdx = -4;
             phase = Phase.Run;
             sfx.Play("scream");
+            Screamer.Play(Screamer.Kind.Glitch, .6f);
+            var fr = gameObject.AddComponent<Frissons>();
+            fr.sfx = sfx; fr.active = () => phase == Phase.Run;
+            fr.firstDelay = 9; fr.minGap = 6; fr.maxGap = 11; fr.glitchChance = .08f;
+            fr.pool = new[] { "whisper", "scratch", "groan", "heart", "boom" };
             hud.Banner("", "GAUCHE / DROITE pour esquiver · HAUT pour sauter · BAS pour glisser · frotte les séries de taches en rythme · maintiens C pour te retourner", 4.2f, "#ff4040");
         }
 
@@ -249,26 +275,29 @@ namespace Cuisine
 
             if (phase == Phase.Wait)
             {
-                if (AudioUnlocked()) Begin();
+                if (gate.Ready(AudioUnlocked(), StartGate.AnyPressed(gameMap), false)) Begin();
                 else { Visuals(t, dt); return; }
             }
             if (phase == Phase.Over)
             {
-                if (hud.EndVisible && submit.WasPressedThisFrame()) Restart();
-                Visuals(t, dt);
+                // fin de la partie (pas une nuit gagnée en mode sans fin) : record de la borne ?
+                if (hud.EndVisible && !scoreAsked && !(won && Night.Endless)) { scoreAsked = true; ScoreEntry.AskIfRecord(hud.font, controls, score); }
+                if (hud.EndVisible && !ScoreEntry.Blocking && submit.WasPressedThisFrame()) Restart();
+                // l'image reste figée à l'instant de la fin : le savon ne continue pas à courir
+                Visuals(overAt, dt);
                 return;
             }
 
             // musique (accélère tous les 16 temps)
-            while (nextBeat < AudioSettings.dspTime + .12)
+            while (nextBeat < AudioClock.Dsp + .12)
             {
                 if (beatIdx > 0 && beatIdx % 16 == 0)
                 {
                     float bpm = Mathf.Min(baseBpm + bpmMaxAdd, baseBpm + bpmStep * (beatIdx / 16));
-                    float sp = bpm / baseBpm;
+                    float sp = bpm / baseBpm * Anatidae.Speed;
                     if (Mathf.Abs(sp - clock.speed) > 1e-4f) { clock.SetSpeed(nextBeat, sp); speedUpAt = nextBeat; }
                 }
-                if (nextBeat >= AudioSettings.dspTime - .05) sfx.ScheduleBeat(Mathf.Max(0, beatIdx), nextBeat, Spb, beatIdx < 0 ? 0 : 3);
+                if (nextBeat >= AudioClock.Dsp - .05) sfx.ScheduleBeat(Mathf.Max(0, beatIdx), nextBeat, Spb, beatIdx < 0 ? 0 : 3);
                 nextBeat += Spb; beatIdx++;
             }
 
@@ -491,6 +520,12 @@ namespace Cuisine
                 soapLight.intensity = .65f + .5f * pulse + lightBoost * .4f;
             }
             lightBoost = Mathf.Max(0, lightBoost - dt * 4);
+            // borne sans carte graphique : au plus deux lumières temps réel (savon + tueur, ou savon + sortie).
+            // La sortie ne s'allume qu'à l'approche, et s'éteint quand on se retourne (on regarde le tueur).
+            if (exitLight)
+            {
+                exitLight.enabled = ExitDistance - dist < 45 && lookK < .3f;
+            }
 
             // tueur : il court juste derrière, plus ou moins près
             if (killer)
@@ -503,6 +538,7 @@ namespace Cuisine
                 {
                     killerLight.intensity = Mathf.Clamp(1.6f - kd * .15f, 0, 1.6f) + lookK * 1.4f;
                     killerLight.transform.position = new Vector3(x * .6f, 2.4f, sp.z - Mathf.Max(1.2f, kd * .55f));
+                    killerLight.enabled = killerLight.intensity > .02f && !(exitLight && exitLight.enabled);
                 }
             }
 
@@ -539,7 +575,7 @@ namespace Cuisine
                     float ang = e * Mathf.PI;
                     target = new Vector3(target.x + (x * .4f - target.x) * e + Mathf.Sin(ang) * 2.5f, target.y + (1.9f - target.y) * e, sp.z + Mathf.Cos(ang) * 9);
                     roll *= 1 - e; run += e * 4;
-                    if (lookK > .5f && !lookScared && kd < 4) { lookScared = true; sfx.Play("sting"); shake = Mathf.Max(shake, .2f); }
+                    if (lookK > .5f && !lookScared && kd < 4) { lookScared = true; Screamer.Play(Screamer.Kind.Face, .55f, .8f); shake = Mathf.Max(shake, .2f); }
                 }
                 if (lookK < .1f) lookScared = false;
                 // en se retournant, on cache ce qui est juste derrière la caméra
@@ -564,11 +600,13 @@ namespace Cuisine
         {
             if (phase == Phase.Over) return;
             phase = Phase.Over;
+            overAt = clock.Now;
             sfx.StopMusic();
             sfx.Play(win ? "win" : "caught");
             if (win) score += 5000;
             score += Mathf.RoundToInt(dist) * 10;
             if (score > best) { best = score; PlayerPrefs.SetInt("cuisine-best", best); PlayerPrefs.Save(); }
+            best = Mathf.Max(best, Anatidae.BestOnCabinet);
             var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
             var rows = new List<(string, string)>
             {
@@ -579,13 +617,14 @@ namespace Cuisine
                 ("Meilleur score", best.ToString("N0", fr)),
             };
             won = win;
-            if (!win) { hud.Flash(.8f, "#ff0010"); sfx.Play("scream"); }
+            if (!win) Screamer.Play(Screamer.Kind.Face, 1.1f);
             hud.SetAgainLabel(win && Night.Endless ? "NUIT SUIVANTE" : "REJOUER");
             hud.ShowEnd(win ? "TU T'ES ÉCHAPPÉ" : "IL T'A ATTRAPÉ",
-                win ? (Night.Endless ? "… pour cette nuit. Il revient, plus vite." : "Tu as trouvé la sortie.") : "Il était juste derrière toi.", win ? "#f2c94c" : "#e3202c", score, rows, .9f);
+                win ? (Night.Endless ? "… pour cette nuit. Il revient, plus vite." : "Tu as trouvé la sortie.") : "Il était juste derrière toi.", win ? "#f2c94c" : "#e3202c", score, rows, win ? .9f : 1.3f);
         }
 
-        bool won;
+        bool won, scoreAsked;
+        double overAt;
 
         // gagné : on repart dans la salle de bain pour la nuit suivante, en gardant le score ; perdu : tout recommence
         public void Restart()
@@ -599,10 +638,14 @@ namespace Cuisine
             }
             Night.Reset();
             CuisineGame.CarryScore = 0;
-            if (SceneManager.sceneCountInBuildSettings > 0) SceneFader.Load(0);
+            if (SceneManager.sceneCountInBuildSettings > 0) SceneFader.Load(Anatidae.StartScene);
             else SceneFader.Load(SceneManager.GetActiveScene().name);
         }
 
+        void OnScrubPerformed(InputAction.CallbackContext ctx) => scrubPresses.Enqueue(ctx.time);
+
         void OnDisable() { controls?.FindActionMap("Cuisine")?.Disable(); }
+
+        void OnDestroy() { if (scrub != null) scrub.performed -= OnScrubPerformed; }
     }
 }

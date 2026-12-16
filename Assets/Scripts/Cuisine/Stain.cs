@@ -41,7 +41,16 @@ namespace Cuisine
             max = hp;
             decalMat = decal.material;
             ringMat = ring.material;
-            baseEmission = decalMat.GetColor("_BaseColor");
+            // la tache : une éclaboussure de sang rouge foncé (image peinte), à la place de la tache générée
+            var tex = BloodTex;
+            if (tex)
+            {
+                decalMat.SetTexture("_BaseMap", tex); decalMat.mainTexture = tex;
+                decalMat.SetColor("_BaseColor", Color.white);
+                if (decalMat.HasProperty("_Cutoff")) decalMat.SetFloat("_Cutoff", .3f);
+                baseEmission = CuisineArt.Hex("#6a0a0c");
+            }
+            else baseEmission = decalMat.GetColor("_BaseColor");
             ringColor = ringMat.GetColor("_BaseColor");
             // tache posée sur un meuble (baignoire, lavabo, plan de travail…) : elle est dessinée sur la FACE AVANT du meuble,
             // face à la caméra, un peu sous le dessus. On la frotte toujours debout sur le meuble.
@@ -75,7 +84,7 @@ namespace Cuisine
         public void Refresh()
         {
             float k = Mathf.Max(.25f, hp / max);
-            baseScale = viewSize * k;
+            baseScale = viewSize * k * (BloodTex ? 1.35f : 1);   // l'éclaboussure ne remplit pas toute l'image : un peu plus grande
             decal.transform.localScale = new Vector3(baseScale, baseScale, 1);
             ringScale = (viewSize + .14f) * Mathf.Max(1, k);   // le cercle garde sa taille quand la tache rétrécit
             ring.transform.localScale = new Vector3(ringScale, ringScale, 1);
@@ -115,11 +124,22 @@ namespace Cuisine
             }
         }
 
+        static Texture2D bloodTex;
+        static bool bloodTried;
+        static Texture2D BloodTex
+        {
+            get
+            {
+                if (!bloodTried) { bloodTried = true; bloodTex = Resources.Load<Texture2D>("Taches/tache_sang"); }
+                return bloodTex;
+            }
+        }
+
         // sang séché : plus sombre et presque sans reflet
         public void MarkDried()
         {
             dried = true;
-            decalMat.SetColor("_BaseColor", new Color(.45f, .3f, .28f, 1));
+            decalMat.SetColor("_BaseColor", BloodTex ? new Color(.55f, .42f, .4f, 1) : new Color(.45f, .3f, .28f, 1));
             baseEmission *= .2f;
         }
 

@@ -49,7 +49,7 @@ namespace Cuisine
             if (st > stage)
             {
                 stage = st;
-                if (st == 1) { game.hud.Banner("", "… quelque chose bouge dans la pièce d'à côté. Regarde par la fenêtre …", 3f); kMode = KMode.Pass; passT0 = Now; game.sfx.Play("step"); }
+                if (st == 1) { game.hud.Banner("", "… des pas dans la pièce d'à côté. Écoute bien …", 3f); kMode = KMode.Pass; passT0 = Now; game.sfx.Play("step"); }
                 if (st == 2) { game.hud.Banner("IL TE REGARDE", "Ne bouge plus tant qu'il est à la fenêtre", 2.6f, "#ff4040"); kMode = KMode.Window; Scare("window"); StartWatch(5, 0); }
                 if (st == 3)
                 {
@@ -77,12 +77,19 @@ namespace Cuisine
             if (stage == 1 && n % 4 == 0) { game.sfx.Play("step", .6f); if (Random.value < .5f) signUntil = Now + Spb * 2; if (Random.value < .3f) rattleUntil = Now + .8; }
             if (stage >= 2) { if (n % 4 == 2) game.sfx.Play("breath"); if (n % 2 == 0) game.sfx.Play("step", .7f); if (Random.value < .25f) signUntil = Now + Spb * 1.5; }
             if (game.alertUntil > 0) game.sfx.Play("step");
+            // il passe dans la pièce d'à côté : des pas qui approchent puis s'éloignent
+            if (kMode == KMode.Pass)
+            {
+                float p = Mathf.Clamp01((float)((Now - passT0) / (8 * Spb)));
+                game.sfx.Play("step", .3f + .6f * Mathf.Sin(Mathf.PI * p));
+            }
         }
 
         void Scare(string kind)
         {
             scareKind = kind; scareUntil = Now + (kind == "window" ? .9 : .45);
-            game.sfx.Play("sting"); game.hud.Flash(.35f, "#ffffff");
+            game.sfx.Play("sting", .6f); game.hud.Flash(.35f, "#ffffff");
+            Screamer.Play(Screamer.Kind.Glitch, .5f);
             game.shake = Mathf.Max(game.shake, .4f); game.fovKick = -8;
         }
 
@@ -91,6 +98,7 @@ namespace Cuisine
         {
             game.hud.Banner(WatchActive(Now) ? "" : "IL T'A VU", why, 1.8f, "#ff4040");   // pendant la surveillance, déjà au centre
             game.noise = 100;
+            Screamer.Play(Screamer.Kind.Glitch, .4f);
         }
 
         // le tueur enfonce la porte du fond
@@ -130,7 +138,7 @@ namespace Cuisine
             {
                 float p = (float)((t - passT0) / (8 * Spb));
                 if (p > 1) { kMode = KMode.None; killer.gameObject.SetActive(false); }
-                else { killer.gameObject.SetActive(true); killer.position = new Vector3(windowX - 4 + 8 * p, -.4f, 6.4f); killer.rotation = Quaternion.Euler(0, -90, 0); }
+                else killer.gameObject.SetActive(false);   // on ne le voit pas passer : seulement ses pas
             }
             else if (m == KMode.Window)
             {

@@ -84,7 +84,7 @@ namespace Cuisine
                 float s = .1f + q.k * .6f;
                 q.t.localScale = new Vector3(s * 1.7f, s * 1.7f, 1);
                 var c = q.m.GetColor("_BaseColor"); c.a = Mathf.Max(0, .7f * (1 - q.k)); q.m.SetColor("_BaseColor", c);
-                if (q.k >= 1) { Destroy(q.t.gameObject); ripples.RemoveAt(i); }
+                if (q.k >= 1) { Destroy(q.m); Destroy(q.t.gameObject); ripples.RemoveAt(i); }   // la copie du matériau aussi (sinon elle fuit)
                 else ripples[i] = q;
             }
         }

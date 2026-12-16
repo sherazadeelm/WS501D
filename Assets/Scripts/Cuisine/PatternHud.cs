@@ -43,6 +43,7 @@ namespace Cuisine
 
             watch = Text("NeBougePlus", root, font, 92, TextAlignmentOptions.Center, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -300), new Vector2(1800, 120));
             watch.color = CuisineArt.Hex("#ff3a3a");
+            TitleFont.Use(watch);
             watch.text = "";
         }
 
@@ -121,7 +122,7 @@ namespace Cuisine
             var r = Rect(name, parent, aMin, aMax, new Vector2(aMin.x, aMin.y), pos, box);
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             t.font = font; t.fontSize = size; t.alignment = align; t.color = Color.white;
-            t.enableWordWrapping = false; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false;
+            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false;
             t.characterSpacing = 4;
             return t;
         }
