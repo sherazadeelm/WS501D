@@ -11,6 +11,7 @@ namespace Cuisine
     {
         CuisineGame game;
         RectTransform panel, track, head;
+        Image headLine; TextMeshProUGUI headTri;
         TextMeshProUGUI status, title, watch;
         readonly List<Image> noteImgs = new List<Image>();
         readonly List<TextMeshProUGUI> holdLabels = new List<TextMeshProUGUI>();   // « MAINTIENS » dans chaque note longue (null pour les autres)
@@ -21,9 +22,10 @@ namespace Cuisine
         readonly List<KillerSteps.Step> shownSteps = new List<KillerSteps.Step>();
         static readonly Color StepRed = CuisineArt.Hex("#ff3a3a"), StepDim = new Color(1, .23f, .23f, .35f);
 
-        const float TrackW = 760, TrackH = 46;
-        static readonly Color Blue = CuisineArt.Hex("#7cc8ff"), Gold = CuisineArt.Hex("#f2c94c"), Red = CuisineArt.Hex("#c0392b"),
-                              Idle = new Color(1, 1, 1, .18f), IdleLine = new Color(1, 1, 1, .55f);
+        // la barre : une bande de cassette, graduée comme un compteur de magnétoscope
+        const float TrackW = 760, TrackH = 48, NoteSize = 28;
+        static readonly Color Blue = CuisineArt.Hex("#6fdcff"), Gold = CuisineArt.Hex("#f2c94c"), Red = CuisineArt.Hex("#ff3b4e"),
+                              Idle = new Color(1, 1, 1, .5f), IdleLine = new Color(1, 1, 1, .55f), White = CuisineArt.Hex("#f4f1e8");
 
         public void Init(CuisineGame g)
         {
@@ -31,19 +33,14 @@ namespace Cuisine
             var root = (RectTransform)transform;
             var font = g.hud.font;
 
-            panel = Rect("Partition", root, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 182), new Vector2(TrackW, 100));
-            status = Text("Etat", panel, font, 40, TextAlignmentOptions.BottomLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 0), new Vector2(520, 50));
-            title = Text("Motif", panel, font, 26, TextAlignmentOptions.BottomRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, 0), new Vector2(420, 40));
-            title.color = CuisineArt.Hex("#cfcab8");
+            panel = Rect("Partition", root, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 186), new Vector2(TrackW, 104));
+            status = Text("Etat", panel, font, 38, TextAlignmentOptions.BottomLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 8), new Vector2(560, 50));
+            title = Text("Motif", panel, font, 26, TextAlignmentOptions.BottomRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, 10), new Vector2(420, 40));
+            title.color = CuisineArt.Hex("#b3a99d");
+            ShadowText.Add(status); ShadowText.Add(title, 2f);
             track = Rect("Piste", panel, new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), Vector2.zero, new Vector2(0, TrackH));
-            var bg = track.gameObject.AddComponent<Image>(); bg.color = new Color(.03f, .04f, .06f, .6f); bg.raycastTarget = false;
-            for (int i = 0; i < 4; i++)
-            {
-                var l = Rect("Temps" + i, track, new Vector2(i * .25f, 0), new Vector2(i * .25f, 1), new Vector2(.5f, .5f), Vector2.zero, new Vector2(2, 0));
-                var im = l.gameObject.AddComponent<Image>(); im.color = new Color(1, 1, 1, .2f); im.raycastTarget = false;
-            }
-            head = Rect("TeteDeLecture", track, new Vector2(0, 0), new Vector2(0, 1), new Vector2(.5f, .5f), Vector2.zero, new Vector2(3, 12));
-            var hi = head.gameObject.AddComponent<Image>(); hi.color = Color.white; hi.raycastTarget = false;
+            OsdKit.TapeTrack(track);
+            head = OsdKit.Head(track, font, out headLine, out headTri);
             panel.gameObject.SetActive(false);
 
             watch = Text("NeBougePlus", root, font, 92, TextAlignmentOptions.Center, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -300), new Vector2(1800, 120));
@@ -93,11 +90,11 @@ namespace Cuisine
             double cb = e.Call && !listen && pre ? b + 4 : b;   // décompte jusqu'à l'écoute
             status.text = listen ? "ÉCOUTE…" : pre ? "PRÊT… " + Mathf.CeilToInt((float)-cb)
                         : e.Call ? "À TOI ! " + game.hud.scrubLabel + " DE MÉMOIRE" : game.hud.scrubLabel + " AVEC LES GOUTTES";
-            status.color = listen ? Blue : pre ? Color.white : Gold;
-            track.GetComponent<Image>().color = new Color(.03f, .04f, .06f, pre && !listen ? .35f : .6f);
+            status.color = listen ? Blue : pre ? White : Gold;
+            track.GetComponent<Image>().color = new Color(0, 0, 0, pre && !listen ? .4f : .62f);
             float hx = Mathf.Clamp01((float)(listen ? b + 4 : b) / 4f);
             head.anchorMin = new Vector2(hx, 0); head.anchorMax = new Vector2(hx, 1);
-            head.GetComponent<Image>().color = listen ? Blue : Color.white;
+            HeadColor(listen ? Blue : White);
 
             double w = e.Window;
             for (int i = 0; i < e.notes.Count && i < noteImgs.Count; i++)
@@ -125,10 +122,10 @@ namespace Cuisine
                         : safe ? "CACHÉ · IL NE T'ENTEND PAS" : game.hud.scrubLabel + " SUR " + ks.label;
             status.color = pre ? CuisineArt.Hex("#ff9a7a") : StepRed;
             title.text = "JAMAIS ENTRE";
-            track.GetComponent<Image>().color = new Color(.18f, .02f, .03f, pre ? .4f : .7f);
+            track.GetComponent<Image>().color = new Color(.16f, 0, .02f, pre ? .45f : .72f);
             float x = Mathf.Clamp01((float)(b - m) / 4f);
             head.anchorMin = new Vector2(x, 0); head.anchorMax = new Vector2(x, 1);
-            head.GetComponent<Image>().color = StepRed;
+            HeadColor(StepRed);
 
             double w = game.clock.windowMs / 1000.0 * 1.2;
             for (int i = 0; i < shownSteps.Count && i < noteImgs.Count; i++)
@@ -139,43 +136,41 @@ namespace Cuisine
             }
         }
 
+        void HeadColor(Color c) { headLine.color = c; headTri.color = c; }
+
+        Image Note(string name, float x, float w, float h) => OsdKit.Note(track, x, w, h);
+
+        void Clear() { OsdKit.ClearNotes(noteImgs); holdLabels.Clear(); }
+
         void RebuildSteps(KillerSteps ks, double m)
         {
             shownStepMeasure = m; shownFor = null; shownN0 = double.MinValue;
-            foreach (var im in noteImgs) Destroy(im.gameObject);
-            noteImgs.Clear(); holdLabels.Clear(); shownSteps.Clear();
+            Clear(); shownSteps.Clear();
             foreach (var s in ks.steps)
             {
                 if (s.beat < m - .01 || s.beat >= m + 4 - .01) continue;
                 float x = (float)(s.beat - m) / 4f;
-                var r = Rect("Pas", track, new Vector2(x, .5f), new Vector2(x, .5f), new Vector2(0, .5f), new Vector2(4, 0), new Vector2(30, 30));
-                var im = r.gameObject.AddComponent<Image>();
-                im.sprite = game.hud.circle; im.raycastTarget = false;
-                noteImgs.Add(im); holdLabels.Add(null); shownSteps.Add(s);
+                noteImgs.Add(Note("Pas", x, NoteSize, NoteSize)); holdLabels.Add(null); shownSteps.Add(s);
             }
             head.SetAsLastSibling();
         }
 
         void Rebuild(EchoRunner e)
         {
-            head.GetComponent<Image>().color = Color.white;
+            HeadColor(White);
             shownFor = e.stain; shownN0 = e.n0;
-            foreach (var im in noteImgs) Destroy(im.gameObject);
-            noteImgs.Clear(); holdLabels.Clear();
+            Clear();
             title.text = (e.stain.dried ? "SANG SÉCHÉ · PARFAIT" : e.pattern.name) + (e.Call ? " · ÉCHO" : e.pattern.HasHold ? " · MAINTIENS" : "");
             foreach (var s in e.notes)
             {
                 float x = s.n.o / 4f;
-                RectTransform r;
-                if (s.n.h > 0) r = Rect("NoteLongue", track, new Vector2(x, .5f), new Vector2(x, .5f), new Vector2(0, .5f), new Vector2(4, 0), new Vector2(s.n.h / 4f * TrackW - 4, 26));
-                else r = Rect("Note", track, new Vector2(x, .5f), new Vector2(x, .5f), new Vector2(0, .5f), new Vector2(4, 0), new Vector2(30, 30));
-                var im = r.gameObject.AddComponent<Image>();
-                im.sprite = s.n.h > 0 ? null : game.hud.circle; im.color = Idle; im.raycastTarget = false;
+                var im = s.n.h > 0 ? Note("NoteLongue", x, s.n.h / 4f * TrackW - 6, NoteSize - 4) : Note("Note", x, NoteSize, NoteSize);
+                var r = im.rectTransform;
                 noteImgs.Add(im);
                 // note longue : on écrit dedans ce qu'il faut faire
                 if (s.n.h > 0)
                 {
-                    var lbl = Text("Maintiens", r, game.hud.font, 24, TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                    var lbl = Text("Maintiens", r, game.hud.font, 22, TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
                     lbl.rectTransform.pivot = new Vector2(.5f, .5f);
                     lbl.rectTransform.offsetMin = lbl.rectTransform.offsetMax = Vector2.zero;
                     lbl.text = "MAINTIENS"; lbl.color = new Color(1, 1, 1, .9f); lbl.characterSpacing = 2;

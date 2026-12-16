@@ -43,8 +43,15 @@ namespace Cuisine
         public bool EndVisible => endGroup.alpha > .99f;
 
         // couleurs de l'affichage caméscope (une couleur = un sens)
-        public static readonly Color OsdWhite = CuisineArt.Hex("#f4f1e8"), OsdGrey = CuisineArt.Hex("#b3a99d"), OsdGold = CuisineArt.Hex("#f2c94c");
+        public static readonly Color OsdWhite = CuisineArt.Hex("#f4f1e8"), OsdGrey = CuisineArt.Hex("#b3a99d"), OsdGold = CuisineArt.Hex("#f2c94c"),
+                                     OsdRed = CuisineArt.Hex("#ff3b4e"), OsdOrange = CuisineArt.Hex("#ff9a3c"), OsdCyan = CuisineArt.Hex("#6fdcff");
         VhsText layers;   // couches de musique, sous le combo
+
+        // jauge en segments, comme un vumètre de magnétoscope : le libellé, les cases, la valeur
+        class Seg { public Image[] cells; public VhsText value; }
+        Seg sNoise, sTime, sUlti;
+        const int SegCount = 24;
+        Image bannerStrip, hintStrip;   // bandes noires derrière le sous-titre du bandeau et l'indication
 
         void Start()
         {
@@ -141,7 +148,7 @@ namespace Cuisine
         {
             endTitle.Text = title; endTitle.Color = CuisineArt.Hex(col);
             endSub.Text = sub;
-            endScore.Text = pts.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
+            endScore.Text = OsdKit.Counter(pts);
             endLeft.Text = string.Join("\n", rows.Select(r => r.Item1));
             endRight.Text = string.Join("\n", rows.Select(r => r.Item2));
             endShowAt = Time.time + delay;
@@ -166,8 +173,7 @@ namespace Cuisine
             int dn = g.stains.Count(x => x.done);
             roomInfo.Text = $"PROPRETÉ {Mathf.RoundToInt(dn * 100f / Mathf.Max(1, g.stains.Count))} % · {dn}/{g.stains.Count} TACHES";
             // compteur de bande : 6 chiffres, « 001 500 »
-            string tape = Mathf.Clamp(g.score, 0, 999999).ToString("000000");
-            score.Text = tape.Substring(0, 3) + " " + tape.Substring(3);
+            score.Text = OsdKit.Counter(g.score);
             combo.Text = g.combo >= 2 ? $"COMBO ×{g.combo}" : "";
             combo.Color = OsdGold;
             roomInfo.Text = "TACHES  " + Boxes(dn, g.stains.Count);
@@ -187,8 +193,24 @@ namespace Cuisine
             gNoise.fillAmount = g.noise / 100f;
             gTime.fillAmount = Mathf.Max(0, 1 - Mathf.Max(0, g.StoryBeat(n)) / (float)g.limitBeats);
             gUlti.fillAmount = g.ulti / 100f;
-            lNoise.Color = g.noise > 70 ? CuisineArt.Hex("#ff6a3c") : CuisineArt.Hex("#cfcab8");
-            lUlti.Color = g.ulti >= 100 ? CuisineArt.Hex("#bfe6ff") : CuisineArt.Hex("#cfcab8");
+            // bruit : blanc, orange quand ça monte, les dernières cases rouges
+            bool loud = g.noise > 70;
+            SetSeg(sNoise, g.noise / 100f, i => i >= SegCount - 4 ? OsdRed : loud ? OsdOrange : OsdWhite);
+            lNoise.Color = loud ? OsdOrange : OsdWhite;
+            sNoise.value.Text = Mathf.RoundToInt(g.noise) + " %"; sNoise.value.Color = lNoise.Color;
+            // temps : ce qu'il reste avant qu'il ne te trouve, en minutes et secondes ; le dernier quart en rouge
+            bool waiting = g.phase == CuisineGame.Phase.Wait;   // avant le début : tout le temps devant soi
+            float left = waiting ? 1 : gTime.fillAmount;
+            double secLeft = (waiting ? g.limitBeats : Mathf.Max(0, g.limitBeats - Mathf.Max(0, g.StoryBeat(n)))) * g.Spb;
+            bool late = left < .25f, blinkT = late && Mathf.FloorToInt(Time.time * 2.5f) % 2 == 0;
+            SetSeg(sTime, left, i => i < SegCount / 4 ? OsdRed : OsdWhite);
+            sTime.value.Text = $"-{(int)secLeft / 60:00}:{(int)secLeft % 60:00}";
+            sTime.value.Color = lTime.Color = late ? (blinkT ? OsdRed : OsdWhite) : OsdWhite;
+            // grand bain : cyan, il clignote quand il est prêt
+            bool full = g.ulti >= 100, blinkU = full && Mathf.FloorToInt(Time.time * 3) % 2 == 0;
+            SetSeg(sUlti, g.ulti / 100f, i => blinkU ? OsdWhite : OsdCyan);
+            lUlti.Color = full ? OsdCyan : OsdWhite;
+            sUlti.value.Text = full ? "PRÊT " + Pad.Power : "";
             lUlti.Alpha = g.allowGrandBain ? 1 : .3f;
 
             // indication en haut de l'écran
@@ -257,6 +279,8 @@ namespace Cuisine
             float ba = Time.time < bannerUntil ? 1 : 0;
             bannerTitle.Alpha = Mathf.MoveTowards(bannerTitle.Alpha, ba, dt / .25f);
             bannerSub.Alpha = bannerTitle.Alpha;
+            FitStrip(bannerStrip, bannerSub, bannerSub.Alpha);
+            FitStrip(hintStrip, hint, hint.Alpha);
 
             // éclair plein écran et vignette rouge selon la menace
             flashA = Mathf.Max(0, flashA - dt / .45f);
@@ -296,12 +320,88 @@ namespace Cuisine
             At(combo, new Vector2(-61, -116), 38);
             layers = Instantiate(combo, combo.transform.parent);
             layers.name = "Couches"; layers.Text = "";
+            layers.transform.SetSiblingIndex(combo.transform.GetSiblingIndex() + 1);   // sous l'écran de fin, pas par-dessus
             At(layers, new Vector2(-61, -160), 27); layers.Color = OsdWhite;
+            // jauges : en bas à gauche, en segments (la date reste en bas à droite)
+            var gauges = (RectTransform)lNoise.transform.parent.parent;
+            gauges.anchorMin = gauges.anchorMax = gauges.pivot = Vector2.zero;
+            gauges.sizeDelta = new Vector2(620, 120);
+            gauges.anchoredPosition = new Vector2(61, 44);
+            osdTime.gameObject.SetActive(false);
+            sNoise = MakeSeg(lNoise); sTime = MakeSeg(lTime); sUlti = MakeSeg(lUlti);
+            // bandes noires à 60 % derrière les phrases du centre : lisibles sur n'importe quel décor
+            bannerStrip = Strip(bannerSub); hintStrip = Strip(hint);
+
+            // écran de fin : magnétoscope à l'arrêt (■ STOP), compteur de bande, ligne « ▶ REJOUER » inversée
+            var dim = endGroup.transform.Find("Assombrir");
+            if (dim && dim.TryGetComponent(out Image dimImg)) dimImg.color = new Color(0, 0, 0, .78f);   // le décor ne gêne plus la lecture
+            var stop = Instantiate(osdPlay, endGroup.transform);
+            stop.name = "Stop"; stop.Text = Pad.Box(true) + " STOP"; stop.Color = OsdWhite;
+            endScore.Size = 110; endScore.main.characterSpacing = endScore.red.characterSpacing = 8;
+            endScore.Color = OsdWhite;
+            endSub.Color = OsdGrey; endLeft.Color = OsdGrey; endRight.Color = OsdWhite;
+            var again = againButton.GetComponent<Image>();
+            OsdKit.VcrButton(again, againButton.GetComponentInChildren<VhsText>(), "REJOUER");
+            endCta.Text = "APPUIE SUR " + Pad.Scrub;
+            endCta.Color = OsdWhite;
+
             // retour de frappe : plus petit, centré sur sa position (placé au-dessus du savon)
             pop.Size = 50;
             pop.Rect.sizeDelta = new Vector2(700, 70);
             pop.Rect.pivot = new Vector2(0, .5f);
             pop.main.alignment = pop.red.alignment = TMPro.TextAlignmentOptions.Left;
+        }
+
+        Seg MakeSeg(VhsText label)
+        {
+            var row = (RectTransform)label.transform.parent;
+            foreach (Transform c in row) if (!c.GetComponent<VhsText>()) c.gameObject.SetActive(false);   // l'ancienne barre pleine
+            label.Size = 30; label.Color = OsdWhite;
+            label.Rect.sizeDelta = new Vector2(120, 34);
+            const float x0 = 118, cw = 10, gap = 3, ch = 22;
+            var seg = new Seg { cells = new Image[SegCount] };
+            var back = Img("Cases", row, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(x0 - 4, 0), new Vector2(SegCount * (cw + gap) + 5, ch + 8), null, new Color(0, 0, 0, .55f));
+            back.rectTransform.pivot = new Vector2(0, .5f);
+            for (int i = 0; i < SegCount; i++)
+            {
+                var c = Img("Case", row, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(x0 + i * (cw + gap), 0), new Vector2(cw, ch), null, Color.white);
+                c.rectTransform.pivot = new Vector2(0, .5f);
+                seg.cells[i] = c;
+            }
+            seg.value = Instantiate(label, row);
+            seg.value.name = "Valeur"; seg.value.Text = "";
+            seg.value.Rect.anchoredPosition = new Vector2(x0 + SegCount * (cw + gap) + 14, 0);
+            seg.value.Rect.sizeDelta = new Vector2(160, 34);
+            return seg;
+        }
+
+        static readonly Color SegOff = new Color(1, 1, 1, .12f);
+
+        static void SetSeg(Seg s, float v, System.Func<int, Color> col)
+        {
+            int lit = Mathf.Clamp(Mathf.CeilToInt(v * SegCount - .001f), 0, SegCount);
+            for (int i = 0; i < SegCount; i++) s.cells[i].color = i < lit ? col(i) : SegOff;
+        }
+
+        Image Strip(VhsText t)
+        {
+            var im = Img("Bande", t.transform.parent, t.Rect.anchorMin, t.Rect.anchorMax, Vector2.zero, Vector2.zero, null, new Color(0, 0, 0, 0));
+            im.transform.SetSiblingIndex(t.transform.GetSiblingIndex());
+            im.rectTransform.pivot = new Vector2(.5f, 1);
+            return im;
+        }
+
+        // la bande suit la taille du texte (une ligne ou deux) et sa transparence
+        static void FitStrip(Image strip, VhsText t, float alpha)
+        {
+            bool on = !string.IsNullOrEmpty(t.Text) && alpha > .01f;
+            strip.enabled = on;
+            if (!on) return;
+            var size = t.main.GetRenderedValues(false);
+            if (size.x <= 0 || size.x > 4000) { strip.enabled = false; return; }
+            strip.rectTransform.anchoredPosition = t.Rect.anchoredPosition + new Vector2(0, 6);
+            strip.rectTransform.sizeDelta = new Vector2(size.x + 56, size.y + 18);
+            strip.color = new Color(0, 0, 0, .6f * alpha);
         }
 
         static string Boxes(int done, int total)

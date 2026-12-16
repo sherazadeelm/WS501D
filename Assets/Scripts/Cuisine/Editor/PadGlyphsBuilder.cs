@@ -10,7 +10,8 @@ namespace Cuisine.EditorTools
     // Pictogrammes des commandes de la borne, en pixel art, utilisables dans tous les textes :
     // <sprite name="b0"> … <sprite name="b5"> : le bloc des 6 boutons (3 4 5 en haut, 0 1 2 en bas), le bouton à presser allumé ;
     // <sprite name="st_up">, st_down, st_lr, st_left, st_right, stick : le stick et sa direction ;
-    // <sprite name="box_on">, box_off : petites cases (taches propres, couches de musique) ; play : le triangle ▶ du caméscope.
+    // <sprite name="box_on">, box_off : petites cases (taches propres, couches de musique) ; play : le triangle ▶ du caméscope ;
+    // head : le triangle de la tête de lecture.
     // Menu : Cuisine > Construire les pictogrammes de la borne. Crée Assets/Resources/Ui/BoutonsBorne(.png/.asset)
     // et en fait le jeu de pictogrammes par défaut de TextMeshPro.
     public static class PadGlyphsBuilder
@@ -44,6 +45,7 @@ namespace Cuisine.EditorTools
             cells.Add(Box("box_on", true));
             cells.Add(Box("box_off", false));
             cells.Add(Play("play"));
+            cells.Add(Head("head"));
 
             int cols = 4, rows = (cells.Count + cols - 1) / cols;
             int tw = cols * CellW * Px, th = rows * CellH * Px;
@@ -203,6 +205,15 @@ namespace Cuisine.EditorTools
                 }
             for (int x = 2; x <= 9; x++) Set(c, x, 13, Shadow);
             for (int y = 6; y <= 13; y++) Set(c, 9, y, Shadow);
+            return c;
+        }
+
+        // triangle pointe en bas, au-dessus de la tête de lecture de la barre de rythme (teinté par le texte)
+        static Cell Head(string name)
+        {
+            var c = new Cell { name = name, w = 11 };
+            for (int row = 0; row < 6; row++)
+                for (int x = row; x <= 10 - row; x++) Set(c, x, 9 + row, Ink);
             return c;
         }
 

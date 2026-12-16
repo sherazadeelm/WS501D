@@ -58,6 +58,13 @@ namespace Cuisine
             var t = cur; cur = null; Text = t;   // réécrit l'ombre sans couleurs
         }
 
+        // texte sur fond clair (bouton inversé) : ni ombre ni décalage
+        public void NoShadow()
+        {
+            red.gameObject.SetActive(false);
+            cyan.gameObject.SetActive(false);
+        }
+
         public float Size
         {
             get => main.fontSize;

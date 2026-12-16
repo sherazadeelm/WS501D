@@ -26,6 +26,8 @@ namespace Cuisine
 
         // partition de la série
         RectTransform runPanel, track, head;
+        Image headLine; TextMeshProUGUI headTri;
+        Image[] waterCells;
         TextMeshProUGUI runStatus, runTitle;
         readonly List<Image> noteImgs = new List<Image>();
         ChaseGame.Run shownRun;
@@ -35,7 +37,7 @@ namespace Cuisine
         Color flashCol;
 
         const float TrackW = 760, TrackH = 46;
-        static readonly Color Gold = CuisineArt.Hex("#f2c94c"), Blue = CuisineArt.Hex("#7cc8ff"), Red = CuisineArt.Hex("#c0392b"), Idle = new Color(1, 1, 1, .18f);
+        static readonly Color Gold = OsdKit.Gold, Blue = OsdKit.Cyan, Red = OsdKit.Red, Idle = OsdKit.NoteIdle;
 
         public bool EndVisible => endGroup && endGroup.alpha > .99f;
 
@@ -65,11 +67,9 @@ namespace Cuisine
             var lv = Rect("Vies", root, new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(61, 96), new Vector2(300, 46));
             Txt("Libelle", lv, new Vector2(0, .5f), Vector2.zero, new Vector2(120, 40), 31, muted, TextAlignmentOptions.Left, "VIES", new Vector2(0, .5f));
             for (int i = 0; i < 3; i++) lives.Add(Img("Vie" + i, lv, new Vector2(0, .5f), new Vector2(0, .5f), new Vector2(110 + i * 52, 0), new Vector2(40, 28), circle, CuisineArt.Hex("#f29ab4")));
-            var wr = Rect("Eau", root, new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(61, 52), new Vector2(420, 34));
+            var wr = Rect("Eau", root, new Vector2(0, 0), new Vector2(0, 0), new Vector2(0, 0), new Vector2(61, 52), new Vector2(460, 34));
             Txt("Libelle", wr, new Vector2(0, .5f), Vector2.zero, new Vector2(110, 34), 31, CuisineArt.Hex("#7cc8ff"), TextAlignmentOptions.Left, "EAU", new Vector2(0, .5f));
-            var bg = Img("Fond", wr, new Vector2(0, .5f), new Vector2(1, .5f), new Vector2(60, 0), new Vector2(-120, 21), null, new Color(1, 1, 1, .07f));
-            gWater = Img("Remplissage", bg.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, gaugeWater, CuisineArt.Hex("#4fb2ff"));
-            gWater.type = Image.Type.Filled; gWater.fillMethod = Image.FillMethod.Horizontal; gWater.fillOrigin = 0;
+            waterCells = OsdKit.Segments(wr, 118, 24);   // même jauge en segments que dans la maison
 
             hint = Txt("Indication", root, new Vector2(.5f, 1), new Vector2(0, -400), new Vector2(1700, 60), 40, Gold, TextAlignmentOptions.Top, "");
             bigText = Txt("GrosTexte", root, new Vector2(.5f, 1), new Vector2(0, -367), new Vector2(1900, 170), 154, Color.white, TextAlignmentOptions.Top, "");
@@ -85,14 +85,9 @@ namespace Cuisine
             runTitle = Tmp("Serie", runPanel, 26, TextAlignmentOptions.BottomRight, new Vector2(1, 1), new Vector2(0, 0), new Vector2(460, 40));
             runTitle.color = muted;
             track = Rect("Piste", runPanel, new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), Vector2.zero, new Vector2(0, TrackH));
-            var tb = track.gameObject.AddComponent<Image>(); tb.color = new Color(.03f, .04f, .06f, .6f); tb.raycastTarget = false;
-            for (int i = 0; i < 4; i++)
-            {
-                var l = Rect("Temps" + i, track, new Vector2(i * .25f, 0), new Vector2(i * .25f, 1), new Vector2(.5f, .5f), Vector2.zero, new Vector2(2, 0));
-                var im = l.gameObject.AddComponent<Image>(); im.color = new Color(1, 1, 1, .2f); im.raycastTarget = false;
-            }
-            head = Rect("TeteDeLecture", track, new Vector2(0, 0), new Vector2(0, 1), new Vector2(.5f, .5f), Vector2.zero, new Vector2(3, 12));
-            var hi = head.gameObject.AddComponent<Image>(); hi.color = Color.white; hi.raycastTarget = false;
+            OsdKit.TapeTrack(track);
+            head = OsdKit.Head(track, font, out headLine, out headTri);
+            ShadowText.Add(runStatus); ShadowText.Add(runTitle, 2f);
             runPanel.gameObject.SetActive(false);
 
             flash = Img("Eclair", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, null, Color.clear);
@@ -101,7 +96,7 @@ namespace Cuisine
             var end = Rect("Fin", root, Vector2.zero, Vector2.one, new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
             endGroup = end.gameObject.AddComponent<CanvasGroup>();
             Img("Fond", end, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, vignetteSprite, new Color(0, 0, 0, .95f));
-            Img("Assombrir", end, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, null, new Color(.03f, .05f, .08f, .55f));
+            Img("Assombrir", end, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, null, new Color(0, 0, 0, .78f));
             endTitle = Txt("Titre", end, new Vector2(.5f, .5f), new Vector2(0, 330), new Vector2(1800, 120), 110, CuisineArt.Hex("#e3202c"), TextAlignmentOptions.Center, "", new Vector2(.5f, .5f));
             endSub = Txt("SousTitre", end, new Vector2(.5f, .5f), new Vector2(0, 245), new Vector2(1600, 50), 36, muted, TextAlignmentOptions.Center, "", new Vector2(.5f, .5f));
             endScore = Txt("Score", end, new Vector2(.5f, .5f), new Vector2(0, 150), new Vector2(1000, 110), 100, Color.white, TextAlignmentOptions.Center, "0", new Vector2(.5f, .5f));
@@ -109,8 +104,17 @@ namespace Cuisine
             endRight = Txt("Valeurs", end, new Vector2(.5f, .5f), new Vector2(20, 70), new Vector2(400, 300), 36, Gold, TextAlignmentOptions.TopLeft, "", new Vector2(0, 1));
             againBtn = Img("Rejouer", end, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, -280), new Vector2(260, 70), null, CuisineArt.Hex("#e3202c"));
             againLabel = Txt("Texte", againBtn.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(420, 70), 44, Color.white, TextAlignmentOptions.Center, "REJOUER", new Vector2(.5f, .5f));
-            endCta = Txt("Appuie", end, new Vector2(.5f, .5f), new Vector2(0, -370), new Vector2(1000, 50), 36, Gold, TextAlignmentOptions.Center, "ESPACE OU BOUTON A", new Vector2(.5f, .5f));
+            endCta = Txt("Appuie", end, new Vector2(.5f, .5f), new Vector2(0, -370), new Vector2(1000, 50), 36, OsdKit.White, TextAlignmentOptions.Center, "APPUIE SUR " + Pad.Scrub, new Vector2(.5f, .5f));
+            Txt("Stop", end, new Vector2(0, 1), new Vector2(61, -40), new Vector2(600, 50), 34, OsdKit.White, TextAlignmentOptions.TopLeft, Pad.Box(true) + " STOP");
             foreach (var v in new[] { bannerTitle, bigText, endTitle }) TitleFont.Use(v);   // gros titres : la typo du titre du jeu
+            // affichage du caméscope : ombre noire nette sur tout sauf les titres
+            foreach (var v in GetComponentsInChildren<VhsText>(true)) if (v != bannerTitle && v != bigText && v != endTitle) v.Osd();
+            roomInfo.Color = OsdKit.White; combo.Color = OsdKit.Gold;
+            score.Size = 76; score.Rect.sizeDelta = new Vector2(700, 80); score.main.characterSpacing = score.red.characterSpacing = 6;
+            endScore.Size = 110; endScore.main.characterSpacing = endScore.red.characterSpacing = 8;
+            endSub.Color = OsdKit.Grey; endLeft.Color = OsdKit.Grey; endRight.Color = OsdKit.White;
+            pop.Size = 50; pop.Rect.sizeDelta = new Vector2(1000, 70);
+            OsdKit.VcrButton(againBtn, againLabel, "REJOUER");
             endGroup.alpha = 0; end.gameObject.SetActive(false);
         }
 
@@ -129,14 +133,13 @@ namespace Cuisine
         // « REJOUER » ou « NUIT SUIVANTE » (le bouton s'élargit pour le texte)
         public void SetAgainLabel(string text)
         {
-            if (againLabel != null) againLabel.Text = text;
-            if (againBtn != null) againBtn.rectTransform.sizeDelta = new Vector2(text.Length > 8 ? 400 : 260, 70);
+            if (againLabel != null && againBtn != null) OsdKit.VcrButton(againBtn, againLabel, text);
         }
 
         public void ShowEnd(string title, string sub, string col, int pts, List<(string, string)> rows, float delay)
         {
             endTitle.Text = title; endTitle.Color = CuisineArt.Hex(col); endSub.Text = sub;
-            endScore.Text = pts.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
+            endScore.Text = OsdKit.Counter(pts);
             endLeft.Text = string.Join("\n", rows.Select(r => r.Item1));
             endRight.Text = string.Join("\n", rows.Select(r => r.Item2));
             endShowAt = Time.time + delay;
@@ -151,11 +154,11 @@ namespace Cuisine
             var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
 
             roomInfo.Text = $"DISTANCE {Mathf.RoundToInt(g.dist)} M · SORTIE {Mathf.Max(0, Mathf.RoundToInt(g.ExitDistance - g.dist))} M";
-            score.Text = g.score.ToString("N0", fr);
-            combo.Text = g.combo >= 4 ? $"COMBO ×{g.combo}" : "";
-            combo.Color = g.combo >= 8 ? Gold : CuisineArt.Hex("#cfcab8");
+            score.Text = OsdKit.Counter(g.score);
+            combo.Text = g.combo >= 2 ? $"COMBO ×{g.combo}" : "";
             for (int i = 0; i < lives.Count; i++) lives[i].color = i < g.lives ? CuisineArt.Hex("#f29ab4") : new Color(1, 1, 1, .1f);
-            gWater.fillAmount = g.water / 100f;
+            bool dry = g.water < 15, blink = dry && Mathf.FloorToInt(Time.time * 3) % 2 == 0;
+            OsdKit.Fill(waterCells, g.water / 100f, i => blink ? OsdKit.Orange : OsdKit.Cyan);
             hint.Text = g.phase == ChaseGame.Phase.Run ? g.Hint(t) : "";
 
             Partition(t);
@@ -204,21 +207,19 @@ namespace Cuisine
             if (shownRun != run)
             {
                 shownRun = run;
-                foreach (var im in noteImgs) Destroy(im.gameObject);
-                noteImgs.Clear();
+                OsdKit.ClearNotes(noteImgs);
                 runTitle.text = run.name + (run.notes.Any(o => Mathf.Abs(o.x - run.notes[0].x) > .5f) ? " · CHANGE DE VOIE" : "");
                 foreach (var o in run.notes)
                 {
                     float x = (o.k - run.k0) / 4f;
-                    var r = Rect("Note", track, new Vector2(x, .5f), new Vector2(x, .5f), new Vector2(0, .5f), new Vector2(4, 0), new Vector2(30, 30));
-                    var im = r.gameObject.AddComponent<Image>(); im.sprite = circle; im.color = Idle; im.raycastTarget = false;
-                    noteImgs.Add(im);
+                    noteImgs.Add(OsdKit.Note(track, x, 28, 28));
                 }
                 head.SetAsLastSibling();
             }
             double b = g.BeatIn(t), pre = run.k0 - b;
-            runStatus.text = pre > 0 ? "PRÊT… " + Mathf.CeilToInt((float)pre) : "FROTTE !";
-            runStatus.color = pre > 0 ? Color.white : Gold;
+            runStatus.text = pre > 0 ? "PRÊT… " + Mathf.CeilToInt((float)pre) : Pad.Scrub + " FROTTE !";
+            runStatus.color = pre > 0 ? OsdKit.White : Gold;
+            track.GetComponent<Image>().color = new Color(0, 0, 0, pre > 0 ? .4f : .62f);
             float f = Mathf.Clamp01((float)(b - run.k0) / 4f);
             head.anchorMin = new Vector2(f, 0); head.anchorMax = new Vector2(f, 1);
             double w = g.ScrubWindow;
