@@ -18,9 +18,12 @@ namespace Cuisine
     {
         float pendingAt = -1;
 
+        // needPress (première pièce) : on attend toujours un appui, même quand le son est déjà libre
+        // (sinon la partie démarrerait toute seule, sans écran d'attente ni démo)
         public bool Ready(bool audioOk, bool anyInput, bool needPress)
         {
-            if (audioOk) { AudioClock.Silent = false; return true; }
+            if (audioOk && (!needPress || anyInput)) { AudioClock.Silent = false; return true; }
+            if (audioOk) return false;
             if (AudioClock.Silent && (!needPress || anyInput)) return true;
             if (anyInput && pendingAt < 0) pendingAt = Time.unscaledTime + .4f;
             if (pendingAt >= 0 && Time.unscaledTime >= pendingAt) { AudioClock.Silent = true; return true; }

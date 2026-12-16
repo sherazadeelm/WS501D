@@ -82,7 +82,7 @@ namespace Cuisine
         public void Tick(float dt, double t, CuisineGame g)
         {
             bool sliding = Sliding(t);
-            float ax = move.ReadValue<float>();
+            float ax = DemoMode.Active ? DemoMode.Move : move.ReadValue<float>();   // démo : le savon se conduit tout seul
             int dirIn = ax > .5f ? 1 : ax < -.5f ? -1 : 0;
 
             // appui gardé un court instant (sauter juste avant d'atterrir marche),

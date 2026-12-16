@@ -236,7 +236,15 @@ namespace Cuisine
             firstRoom = SceneManager.GetActiveScene().buildIndex == 0;
             if (firstRoom && Night.Level == 0) learned.Clear();
             hud.Banner(roomTitle, firstRoom ? "Appuie sur un bouton · ou pousse le stick vers le HAUT" : "Appuie sur une touche", 3600f, "#ffffff");
+            // écran d'attente de la première pièce : la démo se lance si personne n'appuie (pas au retour de la démo)
+            if (firstRoom && Night.Level == 0 && !DemoMode.StartNow)
+            {
+                demo = gameObject.AddComponent<DemoMode>();
+                demo.Init(this, gameMap);
+            }
         }
+
+        DemoMode demo;
 
         double waitDsp;
         bool scoreAsked;
@@ -274,7 +282,15 @@ namespace Cuisine
             if (phase == Phase.Wait)
             {
                 if (firstRoom) StickFix.Calibrate(controls);
-                if (gate.Ready(AudioUnlocked(), StartGate.AnyPressed(gameMap), firstRoom)) Begin();
+                // retour de la démo : l'appui qui l'a arrêtée compte comme le départ
+                bool pressed = StartGate.AnyPressed(gameMap) || DemoMode.StartNow;
+                if (gate.Ready(AudioUnlocked(), pressed, firstRoom)) { DemoMode.StartNow = false; Begin(); }
+                else if (demo != null && demo.ShouldStart)
+                {
+                    // personne ne joue : la démo démarre, sans le son si le navigateur le bloque encore
+                    if (!AudioUnlocked()) AudioClock.Silent = true;
+                    demo.OnStarted(); Begin();
+                }
                 // on peut déjà bouger et sauter pendant qu'on attend le son
                 else { soap.Tick(dt, t, this); soap.Visual(t, dt, 0, this); return; }
             }
@@ -300,6 +316,7 @@ namespace Cuisine
             float ph = clock.Phase01(t);
             if (phase == Phase.Play && bd.n != lastBeatSeen) { lastBeatSeen = bd.n; if (bd.n >= 0) OnBeat(bd.n); }
 
+            if (DemoMode.Active && firstRoom) StickFix.Calibrate(controls);
             if (phase == Phase.Play)
             {
                 // L'appui est jugé à l'instant où il a eu lieu : on recule l'heure audio de l'âge de l'événement.
@@ -319,7 +336,7 @@ namespace Cuisine
                     echo.Release(exactInputTiming ? t - age : t);
                 }
                 // pilote automatique (tournage de la bande-annonce) : frappe pile sur chaque note du motif
-                if (TrailerFlags.Auto && echo.Active)
+                if ((TrailerFlags.Auto || DemoMode.Active) && echo.Active)
                     foreach (var sl in echo.notes.ToArray())
                         if (!sl.judged && !sl.held && t >= echo.NoteTime(sl)) echo.Press(echo.NoteTime(sl));
                 if (usePatterns) echo.Tick(t);
