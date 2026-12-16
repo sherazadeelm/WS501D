@@ -247,7 +247,7 @@ namespace Cuisine
             waitDsp = AudioSettings.dspTime;
             firstRoom = SceneManager.GetActiveScene().buildIndex == 0;
             if (firstRoom && Night.Level == 0) learned.Clear();
-            hud.Banner(roomTitle, firstRoom ? DailyNight.Label + " · la même maison pour tout le monde aujourd'hui\nAppuie sur un bouton · ou pousse le stick vers le HAUT" : "Appuie sur une touche", 3600f, "#ffffff");
+            hud.Banner(roomTitle, firstRoom ? DailyNight.Label + " · la même maison pour tout le monde aujourd'hui\nAppuie sur " + Pad.Scrub + " ou pousse le stick " + Pad.Up : "Appuie sur un bouton", 3600f, "#ffffff");
             // écran d'attente de la première pièce : la démo se lance si personne n'appuie (pas au retour de la démo)
             // retour de la démo : l'appui qui l'a arrêtée compte comme le départ (lu une seule fois, ici)
             startFromDemo = DemoMode.StartNow; DemoMode.StartNow = false;
@@ -287,7 +287,7 @@ namespace Cuisine
             phase = Phase.Play;
             foreach (var s in stains) s.lastHit = clock.T0;
             hud.Banner(Night.Level > 0 ? roomTitle + " · " + Night.Label : roomTitle,
-                Night.Level > 0 ? "Il revient. Plus vite, plus souvent. " + roomIntro : roomIntro, 5f, "#ffffff", true);
+                (Night.Level > 0 ? "Il revient. Plus vite, plus souvent. " : "") + roomIntro.Replace("HAUT", Pad.Up), 5f, "#ffffff", true);   // « HAUT » : le stick de la borne
         }
 
         void Update()

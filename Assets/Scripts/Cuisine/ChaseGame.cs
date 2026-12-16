@@ -141,7 +141,7 @@ namespace Cuisine
             waitDsp = AudioSettings.dspTime;
             x = 0; y = 0;
             PlaceSoap(0, 0);
-            hud.Banner(Night.Level > 0 ? "POURSUITE · " + Night.Label : "POURSUITE", "Appuie sur une touche", 3600f, "#ff4040");
+            hud.Banner(Night.Level > 0 ? "POURSUITE · " + Night.Label : "POURSUITE", "Appuie sur un bouton", 3600f, "#ff4040");
         }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -169,7 +169,7 @@ namespace Cuisine
             fr.sfx = sfx; fr.active = () => phase == Phase.Run;
             fr.firstDelay = 9; fr.minGap = 6; fr.maxGap = 11; fr.glitchChance = .08f;
             fr.pool = new[] { "whisper", "scratch", "groan", "heart", "boom" };
-            hud.Banner("", "GAUCHE / DROITE pour esquiver · HAUT pour sauter · BAS pour glisser · frotte les séries de taches en rythme · maintiens C pour te retourner", 4.2f, "#ff4040");
+            hud.Banner("", "Stick " + Pad.LeftRight + " pour esquiver · " + Pad.Up + " sauter · " + Pad.Down + " glisser · " + Pad.Scrub + " frotte en rythme · maintiens " + Pad.Look + " pour te retourner", 4.2f, "#ff4040");
         }
 
         // ---------------- le couloir, tiré au hasard ----------------
@@ -475,7 +475,7 @@ namespace Cuisine
         {
             if (BeatIn(t) < 0) return "PRÊT…";
             if (lives == 1) return "PLUS QU'UNE VIE !";
-            if (kd < 2.5f && water >= 25) return "IL EST SUR TOI · E (BOUTON B) : TRAÎNÉE SAVONNEUSE";
+            if (kd < 2.5f && water >= 25) return "IL EST SUR TOI · " + Pad.Power + " : TRAÎNÉE SAVONNEUSE";
             return "";
         }
 
