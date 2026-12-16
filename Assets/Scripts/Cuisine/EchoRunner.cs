@@ -35,7 +35,12 @@ namespace Cuisine
         public double ListenTime(NoteState s) => T0 + (n0 - 4 + s.n.o) * Spb;
         double Spb => game.Spb;
         double T0 => game.clock.T0;
-        double W => game.clock.windowMs / 1000.0;
+        // de mémoire, sans goutte à suivre : la fenêtre est plus large
+        double W => game.clock.windowMs / 1000.0 * (Call ? game.echoWindowScale : 1);
+        public double Window => W;
+        // écho : nombre de passages ratés sur cette tache ; après un raté, les gouttes reviennent tout bas pour aider
+        int callFails; Stain failsFor;
+        public bool CallHelp => Call && callFails > 0;
         public double NoteTime(NoteState s) => T0 + (n0 + s.n.o) * Spb;
         public double StartTime => T0 + n0 * Spb;
         // position dans la mesure jouée, en temps (négatif pendant le décompte)
@@ -86,6 +91,7 @@ namespace Cuisine
                         if (CuisineGame.Learn("resetTuto")) g.hud.Tip("RÉUSSIS AU MOINS " + need + " NOTES SUR " + notes.Count + " POUR QUE ÇA COMPTE", "#ff9a3c", 3f);
                     }
                     else g.hud.Pop("ENCORE UNE FOIS…", "#7cc8ff");
+                    if (Call && callFails++ == 0) g.hud.Tip("LES GOUTTES T'AIDENT TOUT BAS · REJOUE LE MÊME RYTHME", "#7cc8ff", 3f);
                 }
             }
             double endT = T0 + (n0 + 4) * Spb;
@@ -102,10 +108,11 @@ namespace Cuisine
         {
             var g = game;
             double p = (t - T0) / Spb;
+            if (s != failsFor) { callFails = 0; failsFor = s; }   // une autre tache : l'aide repart de zéro
             stain = s; done = false; hpAtStart = s.hp;
             pattern = StainPatterns.Get(s.pattern);
             // le motif se complique quand le combo est haut (pas sur la grande flaque ni le sang séché)
-            int level = s.final || s.dried ? 0 : g.combo >= g.hardCombo2 ? 2 : g.combo >= g.hardCombo1 ? 1 : 0;
+            int level = s.final || s.dried || s.callResponse ? 0 : g.combo >= g.hardCombo2 ? 2 : g.combo >= g.hardCombo1 ? 1 : 0;
             if (level > 0)
             {
                 pattern = StainPatterns.Harden(pattern, level, g.rng);
@@ -119,13 +126,15 @@ namespace Cuisine
             // appel et réponse : jusqu'à la mesure d'écoute, puis un tic discret par temps pendant qu'on rejoue
             double first = call ? n0 - 4 : n0;
             for (double b = Math.Ceiling(p + .1); b < first; b++) g.sfx.ScheduleSfx(b >= first - 1 ? "tickHi" : "tickLo", T0 + b * Spb, .9f);
-            if (call) for (int b = 0; b < 4; b++) g.sfx.ScheduleSfx("tickLo", T0 + (n0 + b) * Spb, .35f);
+            if (call) for (int b = 0; b < 4; b++) g.sfx.ScheduleSfx("tickLo", T0 + (n0 + b) * Spb, .6f);
             // gouttes du robinet : pile sur chaque note (appel et réponse : dans la mesure d'écoute seulement)
             for (int i = 0; i < notes.Count; i++)
             {
                 double at = T0 + (first + notes[i].n.o) * Spb;
                 g.sfx.ScheduleSfx("plic" + (i % 6), at);
                 if (notes[i].n.h > 0) g.sfx.ScheduleSfx("stream", at, .8f);
+                // écho raté une fois : la goutte revient tout bas sur la réponse
+                if (call && callFails > 0) g.sfx.ScheduleSfx("plic" + (i % 6), T0 + (n0 + notes[i].n.o) * Spb, .3f);
             }
             // une règle à la fois : chaque nouveauté est expliquée la première fois qu'on la rencontre
             string key = g.hud.scrubLabel;

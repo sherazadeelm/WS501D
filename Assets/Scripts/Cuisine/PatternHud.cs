@@ -99,7 +99,7 @@ namespace Cuisine
             head.anchorMin = new Vector2(hx, 0); head.anchorMax = new Vector2(hx, 1);
             head.GetComponent<Image>().color = listen ? Blue : Color.white;
 
-            double w = game.clock.windowMs / 1000.0;
+            double w = e.Window;
             for (int i = 0; i < e.notes.Count && i < noteImgs.Count; i++)
             {
                 var s = e.notes[i]; var im = noteImgs[i];

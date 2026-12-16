@@ -44,6 +44,8 @@ namespace Cuisine
             Def("cascade", "CASCADE", N(0), N(.5f), N(1), N(1.5f), N(2), N(3));
             Def("boiteux", "BOITEUX", N(.5f), N(1), N(2.5f), N(3));
             Def("goutte", "GOUTTE À GOUTTE", N(0, 1), N(2), N(2.5f), N(3, .5f));
+            // appel et réponse : un motif court et chantable, qu'on retient en une écoute
+            Def("echo", "ÉCHO", N(0), N(1), N(1.5f), N(3));
         }
 
         // ordre des motifs le long de chaque pièce (de gauche à droite)

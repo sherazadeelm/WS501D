@@ -67,6 +67,8 @@ namespace Cuisine
         public int callResponseStain = 4;
 
         [Header("Complications")]
+        [Tooltip("Écho : la fenêtre de la réponse (jouée de mémoire) est plus large que celle d'une tache normale")]
+        public float echoWindowScale = 1.6f;
         [Tooltip("Grand Bain disponible (sur le bouton pouvoir, quand la jauge est pleine)")]
         public bool allowGrandBain = true;
         [Tooltip("Les taches qu'on laisse trop longtemps s'étalent")]
@@ -220,6 +222,7 @@ namespace Cuisine
                 if (driedIdx.Contains(k)) st.MarkDried();
                 // essai de l'appel et réponse : salle de bain seulement, sur une tache choisie (ni séchée ni la grande flaque)
                 st.callResponse = patternSet == "bathroom" && k == CallResponseIndex && !st.dried;
+                if (st.callResponse) st.pattern = "echo";
                 k++;
             }
             foreach (var w in waters) w.SetCapacity(puddleCapacity);
