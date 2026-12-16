@@ -56,6 +56,8 @@ namespace Cuisine
         [Tooltip("Le bruit au maximum fait venir le tueur (décoché : le bruit plafonne, comme dans la salle de bain)")]
         public bool noiseCanKill = true;
         [Range(50, 100)] public float noiseCap = 100;
+        [Tooltip("Quand le bruit ne tue pas (salle de bain) : au maximum, il fait quand même perdre ce nombre de temps sur le chrono (0 = rien). Seulement après la première tache.")]
+        public int noiseStealsBeats = 8;
 
         [Header("Apprentissage")]
         [Tooltip("Salle de bain, 1re nuit : rien ne se passe tant que la première tache n'est pas propre (le motif boucle jusqu'à la réussite, le chrono et le tueur attendent)")]
@@ -421,6 +423,18 @@ namespace Cuisine
                 alertUntil = t + Spb * 2; hud.Flash(.4f, "#ff0010"); sfx.Play("slam");
                 director.BustDoor(soap.X); hud.Banner("IL T'A ENTENDU", "", 1.6f, "#ff4040", true);
             }
+            // salle de bain : le bruit ne fait pas venir le tueur, mais il le rapproche (pas pendant le début calme)
+            if (!noiseCanKill && noiseStealsBeats > 0 && !Calm && cleaned >= 1 && noise >= noiseCap - .5f && t >= noiseStealCd && phase == Phase.Play)
+            {
+                noiseStealCd = t + Spb * 8;
+                int sn = StoryBeat(clock.BeatDelta(t).n);
+                limitBeats = Mathf.Max(sn + 8, limitBeats - noiseStealsBeats);
+                noise = noiseCap * .45f;
+                sfx.Play("door"); sfx.Play("creak"); shake = Mathf.Max(shake, .2f); hud.Flash(.25f, "#ff0010");
+                Screamer.Play(Screamer.Kind.Glitch, .3f, .6f);
+                hud.Banner("", "Trop de bruit… il s'est rapproché : moins de temps", 2.4f, "#ff6a3c", true);
+                hud.Tip("- TEMPS · FROTTE EN RYTHME, PAS AU HASARD", "#ff6a3c");
+            }
             if (alertUntil > 0 && t > alertUntil) { alertUntil = 0; StartTransition("IL ARRIVE", "heard"); return; }
             if (pendingTransAt > 0 && t >= pendingTransAt) { pendingTransAt = -1; StartTransition("IL T'A TROUVÉ", pendingReason); }
         }
@@ -469,6 +483,7 @@ namespace Cuisine
                 radio.Set(false); sfx.Play("click"); hud.Pop("RADIO ÉTEINTE", "#bfe3ff");
                 return;
             }
+            if (t < slipUntil) return;   // il glisse : l'appui ne compte pas
             if (usePatterns && echo.Active) { echo.Press(t); return; }
             var s = NearStain();
             if (s == null) { hud.Tip("APPROCHE-TOI D'UNE TACHE DE SANG POUR LA FROTTER", "#8b95a6", 1.8f); return; }
@@ -565,6 +580,21 @@ namespace Cuisine
                 if (d < bd) { bd = d; b = w; }
             }
             return b;
+        }
+
+        double noiseStealCd;
+
+        // trois coups à côté d'affilée : le savon glisse, plus moyen de frotter pendant un instant (le spam ne paie pas)
+        [HideInInspector] public double slipUntil;
+        int errStreak;
+        public void PressOk() => errStreak = 0;
+        public void PressError(double t)
+        {
+            if (++errStreak < 3) return;
+            errStreak = 0; slipUntil = t + .6;
+            sfx.Play("slide"); shake = Mathf.Max(shake, .12f); soap.Gulp = .8f;
+            hud.Pop("ÇA GLISSE !", "#ff6a3c");
+            if (Learn("slipTuto")) hud.Tip("TROIS COUPS À CÔTÉ : LE SAVON GLISSE", "#ff6a3c", 2.6f);
         }
 
         public void AddNoise(float v, double t)

@@ -1890,6 +1890,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 2
   lift: 0.9
   drawZ: 0.05
@@ -11150,6 +11151,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 2
   lift: 0.45
   drawZ: 0.05
@@ -11917,6 +11919,9 @@ MonoBehaviour:
   usePatterns: 1
   noiseCanKill: 0
   noiseCap: 90
+  noiseStealsBeats: 8
+  calmFirstStain: 1
+  callResponseStain: 4
   allowGrandBain: 0
   spreadStains: 0
   driedEvery: 0
@@ -11926,7 +11931,7 @@ MonoBehaviour:
   speedUpPerStain: 0.03
   maxSpeed: 1.25
   windowShrinkMs: 7
-  minWindowMs: 115
+  minWindowMs: 100
   hardCombo1: 12
   hardCombo2: 24
   phase: 0
@@ -11954,8 +11959,10 @@ MonoBehaviour:
   radio: {fileID: 0}
   endReason: 
   echo: {fileID: 0}
+  steps: {fileID: 0}
   exactInputTiming: 1
   lastInputLagMs: 0
+  slipUntil: 0
 --- !u!4 &529498290
 Transform:
   m_ObjectHideFlags: 0
@@ -12045,7 +12052,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cuisine.BeatClock
   bpm: 72
   speed: 1
-  windowMs: 175
+  windowMs: 130
   offsetMs: 0
 --- !u!114 &529498294
 MonoBehaviour:
@@ -12252,6 +12259,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 1
   lift: 0
   drawZ: 0.05
@@ -14427,6 +14435,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 1
   lift: 0
   drawZ: 0.05
@@ -23546,6 +23555,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 2
   lift: -0.5
   drawZ: 0.05
@@ -30022,6 +30032,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 2
   lift: 0.85
   drawZ: 0.05

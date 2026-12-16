@@ -66,7 +66,7 @@ namespace Cuisine
         {
             var bd = BeatDelta(t);
             double w = windowMs / 1000.0, a = Math.Abs(bd.d);
-            return new Judgement { n = bd.n, d = bd.d, ok = a <= w, perfect = a <= w * 0.45 };
+            return new Judgement { n = bd.n, d = bd.d, ok = a <= w, perfect = a <= w * EchoRunner.PerfectPart };
         }
     }
 }

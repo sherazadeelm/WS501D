@@ -1010,6 +1010,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 0
   lift: 0.5
   drawZ: 0.05
@@ -3731,6 +3732,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 0
   lift: 0.5
   drawZ: 0.05
@@ -4993,6 +4995,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 0
   lift: 0.5
   drawZ: 0.05
@@ -8019,6 +8022,9 @@ MonoBehaviour:
   usePatterns: 1
   noiseCanKill: 1
   noiseCap: 100
+  noiseStealsBeats: 8
+  calmFirstStain: 1
+  callResponseStain: 4
   allowGrandBain: 1
   spreadStains: 1
   driedEvery: 3
@@ -8028,7 +8034,7 @@ MonoBehaviour:
   speedUpPerStain: 0.03
   maxSpeed: 1.25
   windowShrinkMs: 7
-  minWindowMs: 115
+  minWindowMs: 100
   hardCombo1: 12
   hardCombo2: 24
   phase: 0
@@ -8056,8 +8062,10 @@ MonoBehaviour:
   radio: {fileID: 0}
   endReason: 
   echo: {fileID: 0}
+  steps: {fileID: 0}
   exactInputTiming: 1
   lastInputLagMs: 0
+  slipUntil: 0
 --- !u!4 &620209759
 Transform:
   m_ObjectHideFlags: 0
@@ -8135,7 +8143,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cuisine.BeatClock
   bpm: 110
   speed: 1
-  windowMs: 175
+  windowMs: 130
   offsetMs: 0
 --- !u!114 &620209763
 MonoBehaviour:
@@ -9146,6 +9154,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 0
   lift: 0.5
   drawZ: 0.05
@@ -13094,6 +13103,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 0
   lift: 0.5
   drawZ: 0.05
@@ -22626,6 +22636,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 0
   lift: 0.5
   drawZ: 0.05
@@ -23690,6 +23701,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 0
   lift: 0.5
   drawZ: 0.05
@@ -25793,6 +25805,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 0
   lift: 0.5
   drawZ: 0.05
@@ -32635,6 +32648,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 0
   lift: 0.5
   drawZ: 0.05
@@ -33067,6 +33081,7 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
+  callResponse: 0
   mount: 0
   lift: 0.5
   drawZ: 0.05

@@ -22,6 +22,10 @@ namespace Cuisine
         [HideInInspector] public Stain stain;
         [HideInInspector] public StainPattern pattern;
         [HideInInspector] public double n0;
+        // santé de la tache au début de ce passage du motif : un passage trop raté la remet ici
+        float hpAtStart;
+        // part de PARFAIT dans la fenêtre (le reste est BIEN), et ce qu'enlève un BIEN par rapport à un PARFAIT
+        public const float PerfectPart = .42f, GoodDamage = .5f;
         [HideInInspector] public bool done;
         public readonly List<NoteState> notes = new List<NoteState>();
 
@@ -70,7 +74,19 @@ namespace Cuisine
                     stain.hp = 0; g.sfx.Play("echoPerfect"); g.hud.BigText(perfectAll ? "ÉCHO PARFAIT !" : "BIEN JOUÉ !", "#f2c94c");
                     g.CleanStain(stain);
                 }
-                else if (!stain.done) g.hud.Pop("ENCORE UNE FOIS…", "#7cc8ff");
+                else if (!stain.done)
+                {
+                    // un passage où moins des trois quarts des notes sont réussies ne fait pas avancer la tache
+                    // (le sang séché, qui ne compte que les PARFAIT, garde ce qu'on a gagné)
+                    int ok = notes.Count(s => s.ok), need = Mathf.Max(2, Mathf.RoundToInt(notes.Count * .75f));
+                    if (ok < need && !stain.dried && stain.hp < hpAtStart)
+                    {
+                        stain.hp = hpAtStart; g.UpdateStain(stain);
+                        g.hud.Pop("PAS ASSEZ EN RYTHME · LA MOUSSE RETOMBE", "#ff9a3c");
+                        if (CuisineGame.Learn("resetTuto")) g.hud.Tip("RÉUSSIS AU MOINS " + need + " NOTES SUR " + notes.Count + " POUR QUE ÇA COMPTE", "#ff9a3c", 3f);
+                    }
+                    else g.hud.Pop("ENCORE UNE FOIS…", "#7cc8ff");
+                }
             }
             double endT = T0 + (n0 + 4) * Spb;
             if (done && t > endT - Spb * .2)
@@ -86,7 +102,7 @@ namespace Cuisine
         {
             var g = game;
             double p = (t - T0) / Spb;
-            stain = s; done = false;
+            stain = s; done = false; hpAtStart = s.hp;
             pattern = StainPatterns.Get(s.pattern);
             // le motif se complique quand le combo est haut (pas sur la grande flaque ni le sang séché)
             int level = s.final || s.dried ? 0 : g.combo >= g.hardCombo2 ? 2 : g.combo >= g.hardCombo1 ? 1 : 0;
@@ -180,7 +196,7 @@ namespace Cuisine
             }
             if (best != null && bd <= w)
             {
-                bool perfect = bd <= w * .45;
+                bool perfect = bd <= w * PerfectPart;
                 if (best.n.h > 0) { best.held = true; best.perfect = perfect; g.sfx.Play(perfect ? "scrubPerfect" : "scrub", .7f); g.hud.Pop("TIENS…", "#7cc8ff"); }
                 else Hit(best, perfect, t, false);
             }
@@ -188,6 +204,8 @@ namespace Cuisine
             {
                 g.ComboBreak(); g.sfx.Play("squeak"); g.AddNoise(6, t); g.shake = Mathf.Max(g.shake, .06f);
                 g.hud.Pop(best != null && t < NoteTime(best) ? "COUIC ! TROP TÔT" : "COUIC ! PAS DANS LE RYTHME", "#ff9a3c");
+                Regrow();
+                g.PressError(t);
             }
         }
 
@@ -218,7 +236,8 @@ namespace Cuisine
             s.ok = true; s.perfect = perfect;
             g.water = Mathf.Max(0, g.water - 4);
             g.AddDirt(g.dirtPerHit);     // le sang frotté reste sur le savon
-            st.hp -= st.max / notes.Count * (perfect ? 1f : .7f) * 1.05f;
+            st.hp -= st.max / notes.Count * (perfect ? 1f : GoodDamage) * 1.05f;
+            g.PressOk();
             st.lastHit = t;
             g.onBeat++; g.score += Mathf.RoundToInt((perfect ? 100 : 60) * g.Mult);
             int idx = notes.IndexOf(s);
@@ -235,6 +254,17 @@ namespace Cuisine
             var g = game;
             s.judged = true; s.ok = false;
             g.ComboBreak(); g.sfx.Play("squeak"); g.AddNoise(6, t); g.hud.Pop(why, "#ff9a3c"); g.shake = Mathf.Max(g.shake, .06f);
+            Regrow();
+        }
+
+        // un raté : la mousse retombe, la tache reprend un dixième (sans dépasser sa taille de départ)
+        void Regrow()
+        {
+            var st = stain;
+            if (st == null || st.done) return;
+            float cap = Mathf.Max(st.hp, st.max);
+            st.hp = Mathf.Min(cap, st.hp + st.max * .1f);
+            st.Refresh();
         }
     }
 }
