@@ -48,17 +48,25 @@ namespace Cuisine
             if (kb.f7Key.wasPressedThisFrame) Screamer.Play(Screamer.Kind.Eyes, .75f);
             if (kb.f5Key.wasPressedThisFrame) Screamer.Play(Screamer.Kind.Glitch, .45f);
             if (kb.f10Key.wasPressedThisFrame) { TrailerFlags.Auto = !TrailerFlags.Auto; Debug.Log("[Bande-annonce] pilote automatique : " + (TrailerFlags.Auto ? "OUI" : "non")); }
-            if (kb.f11Key.wasPressedThisFrame || kb.f8Key.wasPressedThisFrame || kb.hKey.wasPressedThisFrame) { TrailerFlags.NoHud = !TrailerFlags.NoHud; Debug.Log("[Bande-annonce] interface cachée : " + (TrailerFlags.NoHud ? "OUI" : "non")); hudSync = 0; }
+            if (kb.f11Key.wasPressedThisFrame || kb.f8Key.wasPressedThisFrame || kb.hKey.wasPressedThisFrame)
+            {
+                TrailerFlags.NoHud = !TrailerFlags.NoHud; hudSync = 0;
+                Debug.Log("[Bande-annonce] interface cachée : " + (TrailerFlags.NoHud ? "OUI" : "non"));
+                // on ne rallume que ce qu'on a éteint : forcer tous les canvas allumés affichait en permanence
+                // celui des screamers (éteint hors effet), soit un écran gris avec un carré blanc
+                if (!TrailerFlags.NoHud) { foreach (var c in hidden) if (c) c.enabled = true; hidden.Clear(); }
+            }
             // les interfaces sont reconstruites à chaque scène : on recache régulièrement
-            if ((hudSync -= Time.unscaledDeltaTime) <= 0)
+            if (TrailerFlags.NoHud && (hudSync -= Time.unscaledDeltaTime) <= 0)
             {
                 hudSync = .25f;
                 foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
-                    if (c.isRootCanvas) c.enabled = !TrailerFlags.NoHud;
+                    if (c.isRootCanvas && c.enabled && !c.GetComponentInParent<Screamer>()) { c.enabled = false; hidden.Add(c); }
             }
         }
 
         float hudSync;
+        readonly System.Collections.Generic.List<Canvas> hidden = new System.Collections.Generic.List<Canvas>();
 
         void StartRec()
         {
