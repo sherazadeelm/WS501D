@@ -42,12 +42,19 @@ namespace Cuisine
 
         public bool EndVisible => endGroup.alpha > .99f;
 
+        // couleurs de l'affichage caméscope (une couleur = un sens)
+        public static readonly Color OsdWhite = CuisineArt.Hex("#f4f1e8"), OsdGrey = CuisineArt.Hex("#b3a99d"), OsdGold = CuisineArt.Hex("#f2c94c");
+        VhsText layers;   // couches de musique, sous le combo
+
         void Start()
         {
             startTime = Time.time;
             canvasRect = (RectTransform)transform;
             cam = Camera.main;
             foreach (var v in new[] { bannerTitle, bigText, endTitle }) TitleFont.Use(v);   // gros titres : la typo du titre du jeu
+            // commandes : les boutons de la borne (dans l'éditeur, la touche du clavier en plus)
+            scrubLabel = Pad.Scrub; powerLabel = Pad.Power;
+            OsdLayout();
             popBase = pop.Rect.anchoredPosition;
             bigBase = bigText.Rect.anchoredPosition;
             pop.Alpha = 0; bigText.Alpha = 0; bannerTitle.Alpha = 0; bannerSub.Alpha = 0;
@@ -55,11 +62,10 @@ namespace Cuisine
             endGroup.alpha = 0; endGroup.blocksRaycasts = false; endGroup.interactable = false;
             endGroup.gameObject.SetActive(false);
             againButton.onClick.AddListener(() => game.Restart());
-            roomName.Text = game.roomTitle + (Night.Level > 0 ? " · " + Night.Label : ""); roomName.Color = CuisineArt.Hex(game.roomColor);
+            roomName.Text = game.roomTitle + (Night.Level > 0 ? " · " + Night.Label : ""); roomName.Color = OsdWhite;
             lUlti.Text = "BAIN";
             if (simpleHud)
             {
-                osdPlay.gameObject.SetActive(false);
                 osdTime.gameObject.SetActive(false);
                 dots[0].transform.parent.gameObject.SetActive(false);        // ligne « MUSIQUE · BPM · COUCHES » et ses 4 points
                 if (!game.allowGrandBain) lUlti.transform.parent.gameObject.SetActive(false);
@@ -153,16 +159,20 @@ namespace Cuisine
             // magnétoscope
             float el = Time.time - startTime;
             osdTime.Text = $"SP {(int)(el / 3600)}:{(int)(el / 60) % 60:00}:{(int)el % 60:00}";
-            osdPlay.Text = g.phase == CuisineGame.Phase.Trans ? "TRACKING" : "PLAY >";
+            osdPlay.Text = g.phase == CuisineGame.Phase.Trans ? "TRACKING…" : Pad.Play + " PLAY";
             osdDateText.Text = Night.Date(osdDate);
 
             // pièce, score, combo
             int dn = g.stains.Count(x => x.done);
             roomInfo.Text = $"PROPRETÉ {Mathf.RoundToInt(dn * 100f / Mathf.Max(1, g.stains.Count))} % · {dn}/{g.stains.Count} TACHES";
-            score.Text = g.score.ToString("N0", fr);
-            combo.Text = $"COMBO ×{g.combo} · MULT ×{g.Mult.ToString("0.0", fr)}";
-            combo.Color = g.combo >= 8 ? CuisineArt.Hex("#f2c94c") : CuisineArt.Hex("#cfcab8");
-            if (simpleHud) { combo.Text = g.combo >= 4 ? $"COMBO ×{g.combo}" : ""; roomInfo.Text = $"{dn}/{g.stains.Count} TACHES"; }
+            // compteur de bande : 6 chiffres, « 001 500 »
+            string tape = Mathf.Clamp(g.score, 0, 999999).ToString("000000");
+            score.Text = tape.Substring(0, 3) + " " + tape.Substring(3);
+            combo.Text = g.combo >= 2 ? $"COMBO ×{g.combo}" : "";
+            combo.Color = OsdGold;
+            roomInfo.Text = "TACHES  " + Boxes(dn, g.stains.Count);
+            int ly = g.Layers;
+            layers.Text = Layer("MÉLODIE", ly >= 1) + "   " + Layer("BASSE", ly >= 2) + "   " + Layer("BATTERIE", ly >= 3);
 
             // rythme
             int n = g.clock.BeatDelta(t).n;
@@ -222,12 +232,17 @@ namespace Cuisine
                 arrow.Rect.anchoredPosition = new Vector2(0, Mathf.Sin(Time.time * 5) * 6);
             }
 
-            // texte qui surgit et s'envole
+            // retour de frappe : petit, à droite du savon (le haut de l'écran reste aux consignes), il monte et s'efface
             popT += dt;
             float pk = Mathf.Clamp01(popT / .7f);
-            pop.Alpha = popT < .7f ? 1 - pk : 0;
-            pop.Rect.anchoredPosition = popBase + new Vector2(0, Mathf.Lerp(-.3f, -1.4f, pk) * -80);
-            float psc = Mathf.Lerp(1.15f, 1, pk); pop.Rect.localScale = new Vector3(psc, psc, 1);
+            pop.Alpha = popT < .7f ? 1 - pk * pk : 0;
+            if (popT < .7f)
+            {
+                var sp = cam.WorldToScreenPoint(new Vector3(s.X, s.Y + .7f, 0));
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, sp, null, out var lp);
+                pop.Rect.anchoredPosition = lp + new Vector2(150, 20 + pk * 50);
+            }
+            float psc = Mathf.Lerp(1.2f, 1, Mathf.Clamp01(popT / .12f)); pop.Rect.localScale = new Vector3(psc, psc, 1);
 
             bigT += dt;
             float bk = bigT / 1.3f;
@@ -261,6 +276,42 @@ namespace Cuisine
                 endCta.Alpha = Mathf.FloorToInt(Time.time / .6f) % 2 == 0 ? 1 : 0;
             }
         }
+
+        // ---------------- affichage caméscope ----------------
+        // Les quatre coins comme sur l'écran d'un caméscope de 1998 ; texte blanc avec une ombre noire nette.
+        // Les titres (bandeau, gros texte, fin) gardent le décalage rouge et cyan.
+        void OsdLayout()
+        {
+            foreach (var f in typeof(CuisineHud).GetFields())
+                if (f.FieldType == typeof(VhsText) && f.GetValue(this) is VhsText v && v && v != bannerTitle && v != bigText && v != endTitle) v.Osd();
+            void At(VhsText v, Vector2 pos, float size) { v.Rect.anchoredPosition = pos; v.Size = size; }
+            // en haut à gauche : PLAY, la pièce, les taches
+            At(osdPlay, new Vector2(61, -40), 34); osdPlay.Color = OsdWhite;
+            At(roomName, new Vector2(61, -80), 60);
+            At(roomInfo, new Vector2(61, -146), 34); roomInfo.Color = OsdWhite;
+            roomInfo.Rect.sizeDelta = new Vector2(900, 44);
+            // en haut à droite : le compteur, le combo, les couches de musique
+            At(score, new Vector2(-61, -36), 76); score.Color = OsdWhite; score.Rect.sizeDelta = new Vector2(700, 80);
+            score.main.characterSpacing = score.red.characterSpacing = 6;
+            At(combo, new Vector2(-61, -116), 38);
+            layers = Instantiate(combo, combo.transform.parent);
+            layers.name = "Couches"; layers.Text = "";
+            At(layers, new Vector2(-61, -160), 27); layers.Color = OsdWhite;
+            // retour de frappe : plus petit, centré sur sa position (placé au-dessus du savon)
+            pop.Size = 50;
+            pop.Rect.sizeDelta = new Vector2(700, 70);
+            pop.Rect.pivot = new Vector2(0, .5f);
+            pop.main.alignment = pop.red.alignment = TMPro.TextAlignmentOptions.Left;
+        }
+
+        static string Boxes(int done, int total)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < total; i++) sb.Append(Pad.Box(i < done));
+            return sb.ToString();
+        }
+
+        static string Layer(string name, bool on) => on ? Pad.Box(true) + " " + name : "<color=#b3a99d>" + Pad.Box(false) + " " + name + "</color>";
 
         void Place(RectTransform r, Vector3 world)
         {
@@ -297,7 +348,7 @@ namespace Cuisine
             if (t < g.bubbleUntil) return "BULLE DE SILENCE ACTIVE";
             if (s.Hidden) return "CACHÉ SOUS LA TABLE · LE BRUIT BAISSE";
             if (g.water < 8) { var w = g.NearestWater(); return "SAVON SEC · VA DANS LA FLAQUE " + (w && w.X < s.X ? "<" : ">"); }
-            if (g.stains.Any(x => !x.done && x.Y > s.Y + .5f && Mathf.Abs(x.X - s.X) < 4.5f)) return "UNE TACHE EN HAUTEUR · HAUT POUR SAUTER SUR LES MEUBLES";
+            if (g.stains.Any(x => !x.done && x.Y > s.Y + .5f && Mathf.Abs(x.X - s.X) < 4.5f)) return "UNE TACHE EN HAUTEUR · " + Pad.Up + " POUR SAUTER SUR LES MEUBLES";
             return "";
         }
 

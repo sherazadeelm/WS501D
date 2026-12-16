@@ -242,7 +242,7 @@ namespace Cuisine
             g.onBeat++; g.score += Mathf.RoundToInt((perfect ? 100 : 60) * g.Mult);
             int idx = notes.IndexOf(s);
             g.sfx.Play("note" + (idx % 6)); g.sfx.Play(perfect ? "scrubPerfect" : "scrub", .6f);
-            g.hud.Pop(hold ? "TENU !" : perfect ? "PARFAIT" : "BIEN", perfect ? "#f2c94c" : "#bfe3ff");
+            g.hud.Pop(hold ? "TENU !" : perfect ? "PARFAIT" : "BIEN", perfect ? "#f2c94c" : "#f4f1e8");
             g.fx.Burst(pos, perfect ? 14 : 8, Color.white);
             g.fovKick = Mathf.Max(g.fovKick, perfect ? 2.5f : 1.2f); g.shake = Mathf.Max(g.shake, .05f); g.lightBoost = perfect ? 1.2f : .6f;
             g.ComboUp(perfect);
