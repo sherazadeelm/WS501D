@@ -77,11 +77,51 @@ namespace Cuisine
             bigText.Text = text; bigText.Color = CuisineArt.Hex(col); bigT = 0;
         }
 
-        public void Banner(string title, string sub, float sec, string col = "#ffffff")
+        // File des messages : un seul bandeau à la fois, chacun lu jusqu'au bout.
+        // urgent = danger immédiat (il arrive, il t'a vu…) : affiché tout de suite, par-dessus le bandeau en cours.
+        // Les autres attendent leur tour ; un bandeau en cours est écourté quand d'autres attendent,
+        // mais il reste le temps d'être lu (selon la longueur du texte).
+        struct Msg { public string title, sub, col; public float sec; }
+        readonly List<Msg> queue = new List<Msg>();
+        float bannerFrom, bannerMin;
+        string bannerKey;
+        const int MaxQueued = 3;
+
+        public void Banner(string title, string sub, float sec, string col = "#ffffff", bool urgent = false)
         {
-            bannerTitle.Text = title; bannerTitle.Color = CuisineArt.Hex(col);
-            bannerSub.Text = sub;
-            bannerUntil = Time.time + sec;
+            var m = new Msg { title = title, sub = sub, col = col, sec = sec };
+            string key = title + "|" + sub;
+            if (urgent || Time.time >= bannerUntil) { Show(m); return; }
+            if (key == bannerKey) return;                                   // déjà à l'écran
+            foreach (var q in queue) if (q.title + "|" + q.sub == key) return; // déjà en attente
+            if (queue.Count >= MaxQueued) queue.RemoveAt(0);                // trop d'attente : le plus ancien n'a plus de sens
+            queue.Add(m);
+        }
+
+        // conseil court (une ligne, sans titre), qui passe dans la file au lieu d'écraser le texte qui surgit
+        public void Tip(string text, string col = "#bfe3ff", float sec = 2.2f) => Banner("", text, sec, col);
+
+        public bool BannerShowing => Time.time < bannerUntil;
+
+        void Show(Msg m)
+        {
+            bannerTitle.Text = m.title; bannerTitle.Color = CuisineArt.Hex(m.col);
+            bannerSub.Text = m.sub;
+            // sans titre, la ligne prend la couleur du message
+            bannerSub.Color = string.IsNullOrEmpty(m.title) ? CuisineArt.Hex(m.col) : Color.white;
+            bannerFrom = Time.time; bannerUntil = Time.time + m.sec;
+            bannerMin = Mathf.Min(m.sec, 1.2f + .04f * ((m.title?.Length ?? 0) + (m.sub?.Length ?? 0)));
+            bannerKey = m.title + "|" + m.sub;
+        }
+
+        void PumpQueue()
+        {
+            if (queue.Count == 0) return;
+            // d'autres messages attendent : le bandeau en cours ne reste que le temps d'être lu
+            if (Time.time < bannerUntil) bannerUntil = Mathf.Min(bannerUntil, Mathf.Max(bannerFrom + bannerMin, Time.time));
+            if (Time.time < bannerUntil) return;
+            var m = queue[0]; queue.RemoveAt(0);
+            Show(m);
         }
 
         public void Flash(float a, string col)
@@ -105,6 +145,7 @@ namespace Cuisine
             var g = game; var s = g.soap;
             double t = g.clock.Now;
             float dt = Time.deltaTime, ph = g.clock.Phase01(t);
+            PumpQueue();
             var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
 
             // magnétoscope
@@ -132,7 +173,7 @@ namespace Cuisine
 
             // jauges
             gNoise.fillAmount = g.noise / 100f;
-            gTime.fillAmount = Mathf.Max(0, 1 - Mathf.Max(0, n) / (float)g.limitBeats);
+            gTime.fillAmount = Mathf.Max(0, 1 - Mathf.Max(0, g.StoryBeat(n)) / (float)g.limitBeats);
             gUlti.fillAmount = g.ulti / 100f;
             lNoise.Color = g.noise > 70 ? CuisineArt.Hex("#ff6a3c") : CuisineArt.Hex("#cfcab8");
             lUlti.Color = g.ulti >= 100 ? CuisineArt.Hex("#bfe6ff") : CuisineArt.Hex("#cfcab8");
@@ -241,6 +282,12 @@ namespace Cuisine
             if (near && g.water < 8) { var w = g.NearestWater(); return "TROP SEC · VA TE MOUILLER DANS LA FLAQUE " + (w && w.X < s.X ? "<" : ">"); }
             if (near && g.usePatterns) return "";
             if (near) return $"{KA} · FROTTE SUR LE TEMPS{(g.water >= 8 ? " · MOUSSE ACTIVE" : "")}  ({Mathf.Max(0, Mathf.CeilToInt(near.hp))} restants)";
+            if (g.Calm && near == null)
+            {
+                // début de la partie : on montre où aller
+                var first = g.stains.Where(x => !x.done && !x.final).OrderBy(x => Mathf.Abs(x.X - s.X)).FirstOrDefault();
+                if (first) return first.X < s.X ? "< VA SUR LA TACHE DE SANG" : "VA SUR LA TACHE DE SANG >";
+            }
             if (g.allowGrandBain && g.ulti >= 100) return $"{KB} · GRAND BAIN PRÊT (TRÈS BRUYANT)";
             if (!s.Crouch && g.props.Any(p => !p.fallen && Mathf.Abs(p.X - s.X) < 1.8f && Mathf.Abs(p.Y - s.Y) < .5f)) return "OBJET FRAGILE · BAISSE-TOI OU SAUTE PAR-DESSUS";
             if (g.onWater) return g.water >= 100 ? "PLEIN D'EAU · VA FROTTER LES TACHES" : "LE SAVON BOIT…";

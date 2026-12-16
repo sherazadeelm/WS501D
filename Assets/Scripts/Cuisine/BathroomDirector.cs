@@ -91,14 +91,14 @@ namespace Cuisine
             }
             if (n == passBeat - 2 && !doorOpen && Once("warn"))   // pièce déjà propre : on ne bloque plus le joueur qui part
             {
-                g.hud.Banner("", "Des pas dans le couloir… Tant que tu les entends : ne bouge pas, ne frotte pas.", 3.2f, "#ff4040");   // le titre « NE BOUGE PLUS » est déjà au centre (PatternHud)
+                g.hud.Banner("", "Des pas dans le couloir… Tant que tu les entends : ne bouge pas, ne frotte pas.", 3.2f, "#ff4040", true);   // le titre « NE BOUGE PLUS » est déjà au centre (PatternHud)
                 StartWatch(7, 2);
             }
             if (n == passBeat && fired.Contains("warn") && Once("pass")) { kMode = KMode.Pass; passT0 = t; g.sfx.Play("step"); }
             // deuxième passage, avec un avertissement plus court
             if (n == pass2Beat - 1 && pass2Beat < game.limitBeats - 10 && !doorOpen && Once("warn2"))
             {
-                g.hud.Banner("", "Les pas reviennent…", 1.8f, "#ff4040");   // « NE BOUGE PLUS » est déjà au centre : pas de titre par-dessus
+                g.hud.Banner("", "Les pas reviennent…", 1.8f, "#ff4040", true);   // « NE BOUGE PLUS » est déjà au centre : pas de titre par-dessus
                 StartWatch(7, 1);
             }
             if (n == pass2Beat && Once("pass2") && fired.Contains("warn2")) { kMode = KMode.Pass; passT0 = t; g.sfx.Play("step"); }
@@ -134,13 +134,13 @@ namespace Cuisine
         protected override void OnCaught(string why)
         {
             var g = game; double t = Now;
-            int n = g.clock.BeatDelta(t).n;
+            int n = g.StoryBeat(g.clock.BeatDelta(t).n);
             g.limitBeats = Mathf.Max(n + 8, g.limitBeats - stolenBeats);
             g.TempoKick(caughtTempo);
             rattleUntil = t + 1.2; g.sfx.Play("slam"); g.sfx.Play("door");
             Screamer.Play(Screamer.Kind.Glitch, .45f);
-            g.hud.Banner(WatchActive(t) ? "" : "IL T'A VU !", why + " · il se rapproche : moins de temps", 2.6f, "#ff4040");   // pendant la surveillance, « IL T'A VU » est déjà au centre
-            g.hud.Pop("- TEMPS · LA MUSIQUE ACCÉLÈRE", "#ff4040");
+            g.hud.Banner(WatchActive(t) ? "" : "IL T'A VU !", why + " · il se rapproche : moins de temps", 2.6f, "#ff4040", true);   // pendant la surveillance, « IL T'A VU » est déjà au centre
+            g.hud.Tip("- TEMPS · LA MUSIQUE ACCÉLÈRE", "#ff4040");
         }
 
         public override void OnRoomCleared() => OpenDoor("LA PORTE S'OUVRE", "Passe dans la cuisine…");
@@ -179,7 +179,7 @@ namespace Cuisine
             if (killerHead) killerHead.localPosition = HeadBase + Vector3.up * (Mathf.Sin(ts * 2.5f) * .03f);
 
             // le visage dans le miroir, quand le savon passe devant
-            if (mirrorUntil == 0 && game.clock.BeatDelta(t).n >= mirrorBeat && Mathf.Abs(game.soap.X - mirrorX) < 7 && game.phase == CuisineGame.Phase.Play && Once("mirror"))
+            if (mirrorUntil == 0 && game.StoryBeat(game.clock.BeatDelta(t).n) >= mirrorBeat && Mathf.Abs(game.soap.X - mirrorX) < 7 && game.phase == CuisineGame.Phase.Play && Once("mirror"))
             {
                 mirrorUntil = t + 1.1; Scare(Screamer.Kind.Eyes);
             }

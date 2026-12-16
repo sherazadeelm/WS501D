@@ -65,12 +65,18 @@ namespace Cuisine
             new[] { "contre", "grosse", "galop", "cascade", "boiteux" },
         };
 
+        // salle de bain : les premières taches sont des leçons, toujours dans le même ordre (une règle nouvelle par tache) :
+        // frapper sur les temps, puis des notes entre les temps, puis une note tenue. Le tirage au hasard vient après.
+        public static readonly string[] BathroomLessons = { "petite", "eclab", "trainee" };
+
         public static string[] RandomOrder(string set, int count, System.Random rng)
         {
             var tiers = set == "bathroom" ? BathroomTiers : KitchenTiers;
+            var lessons = set == "bathroom" ? BathroomLessons : new string[0];
             var res = new string[count]; string prev = null;
             for (int k = 0; k < count; k++)
             {
+                if (k < lessons.Length) { res[k] = prev = lessons[k]; continue; }
                 int tier = count <= 1 ? 0 : System.Math.Min(2, k * 3 / count);
                 var pool = tiers[tier]; string id;
                 int guard = 0;

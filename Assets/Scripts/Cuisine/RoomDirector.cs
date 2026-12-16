@@ -83,7 +83,7 @@ namespace Cuisine
             if (!watchEndSaid && watchUntil > 0 && Now >= watchUntil)
             {
                 watchEndSaid = true;
-                if (!watchCaught && game.phase == CuisineGame.Phase.Play) game.hud.Pop("… IL EST PARTI", "#bfe3ff");
+                if (!watchCaught && game.phase == CuisineGame.Phase.Play) game.hud.Tip("… IL EST PARTI", "#bfe3ff", 1.6f);
             }
         }
     }

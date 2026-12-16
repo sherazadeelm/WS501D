@@ -13,6 +13,7 @@ namespace Cuisine
         RectTransform panel, track, head;
         TextMeshProUGUI status, title, watch;
         readonly List<Image> noteImgs = new List<Image>();
+        readonly List<TextMeshProUGUI> holdLabels = new List<TextMeshProUGUI>();   // « MAINTIENS » dans chaque note longue (null pour les autres)
         Stain shownFor;
         double shownN0 = double.MinValue;
 
@@ -73,7 +74,7 @@ namespace Cuisine
 
             double b = e.BeatIn(t);
             bool pre = b < 0;
-            status.text = pre ? "PRÊT… " + Mathf.CeilToInt((float)-b) : "FROTTE AVEC LES GOUTTES";
+            status.text = pre ? "PRÊT… " + Mathf.CeilToInt((float)-b) : game.hud.scrubLabel + " AVEC LES GOUTTES";
             status.color = pre ? Color.white : Gold;
             track.GetComponent<Image>().color = new Color(.03f, .04f, .06f, pre ? .35f : .6f);
             head.anchorMin = head.anchorMax = new Vector2(Mathf.Clamp01((float)b / 4f), 0);
@@ -85,6 +86,9 @@ namespace Cuisine
                 var s = e.notes[i]; var im = noteImgs[i];
                 bool due = !s.judged && !s.held && System.Math.Abs(t - e.NoteTime(s)) <= w;
                 im.color = s.judged ? (s.ok ? Gold : Red) : s.held ? CuisineArt.Hex("#bfe6ff") : due ? Blue : (pre ? new Color(1, 1, 1, .1f) : Idle);
+                // le mot reste lisible sur la barre claire (tenue, jugée) comme sur la barre sombre (en attente)
+                var hl = i < holdLabels.Count ? holdLabels[i] : null;
+                if (hl) hl.color = s.judged || s.held || due ? new Color(.04f, .06f, .09f, .95f) : new Color(1, 1, 1, .9f);
             }
         }
 
@@ -92,7 +96,7 @@ namespace Cuisine
         {
             shownFor = e.stain; shownN0 = e.n0;
             foreach (var im in noteImgs) Destroy(im.gameObject);
-            noteImgs.Clear();
+            noteImgs.Clear(); holdLabels.Clear();
             title.text = (e.stain.dried ? "SANG SÉCHÉ · PARFAIT" : e.pattern.name) + (e.pattern.HasHold ? " · MAINTIENS" : "");
             foreach (var s in e.notes)
             {
@@ -103,6 +107,16 @@ namespace Cuisine
                 var im = r.gameObject.AddComponent<Image>();
                 im.sprite = s.n.h > 0 ? null : game.hud.circle; im.color = Idle; im.raycastTarget = false;
                 noteImgs.Add(im);
+                // note longue : on écrit dedans ce qu'il faut faire
+                if (s.n.h > 0)
+                {
+                    var lbl = Text("Maintiens", r, game.hud.font, 24, TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+                    lbl.rectTransform.pivot = new Vector2(.5f, .5f);
+                    lbl.rectTransform.offsetMin = lbl.rectTransform.offsetMax = Vector2.zero;
+                    lbl.text = "MAINTIENS"; lbl.color = new Color(1, 1, 1, .9f); lbl.characterSpacing = 2;
+                    holdLabels.Add(lbl);
+                }
+                else holdLabels.Add(null);
             }
             head.SetAsLastSibling();
         }

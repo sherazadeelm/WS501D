@@ -90,7 +90,7 @@ namespace Cuisine
             if (level > 0)
             {
                 pattern = StainPatterns.Harden(pattern, level, g.rng);
-                if (g.Once("harder" + level)) g.hud.Pop(level >= 2 ? "COMBO ÉNORME : ENCORE PLUS DE NOTES" : "GROS COMBO : LE MOTIF SE COMPLIQUE", "#f2c94c");
+                if (g.Once("harder" + level)) g.hud.Tip(level >= 2 ? "COMBO ÉNORME : ENCORE PLUS DE NOTES" : "GROS COMBO : LE MOTIF SE COMPLIQUE", "#f2c94c");
             }
             n0 = force ?? Math.Ceiling((p + 2.6) / 2) * 2;
             notes.Clear();
@@ -104,7 +104,11 @@ namespace Cuisine
                 g.sfx.ScheduleSfx("plic" + (i % 6), at);
                 if (notes[i].n.h > 0) g.sfx.ScheduleSfx("stream", at, .8f);
             }
-            if (g.Once("echoTuto")) g.hud.Banner("", "Frotte en même temps que les gouttes du robinet", 3.6f, "#7cc8ff");
+            // une règle à la fois : chaque nouveauté est expliquée la première fois qu'on la rencontre
+            string key = g.hud.scrubLabel;
+            if (CuisineGame.Learn("echoTuto")) g.hud.Banner("FROTTE EN RYTHME", $"Appuie sur {key} en même temps que chaque goutte du robinet", 3.6f, "#7cc8ff", true);
+            else if (pattern.HasHold && CuisineGame.Learn("holdTuto")) g.hud.Banner("NOTE LONGUE", $"Garde {key} enfoncé tant que la barre bleue dure", 3.4f, "#bfe6ff", true);
+            else if (s.dried && CuisineGame.Learn("driedTuto")) g.hud.Banner("SANG SÉCHÉ", "Seuls les PARFAIT comptent : frappe pile sur la goutte", 3.4f, "#c46a5a", true);
         }
 
         // éclat de la tache : saute sur chaque note du motif (et pendant le décompte, sur chaque temps)
