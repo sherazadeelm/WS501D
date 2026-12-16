@@ -55,14 +55,14 @@ namespace Cuisine
             // il traverse le couloir dans un sens ou dans l'autre, et il repasse une deuxième fois plus tard
             if (game.randomRuns)
             {
-                knockBeat = Mathf.Max(16, knockBeat + Random.Range(-3, 4));   // un début calme : on apprend à frotter d'abord
-                stepsBeat = knockBeat + Random.Range(10, 17);
-                passBeat = stepsBeat + Random.Range(6, 11);
-                darkBeat = passBeat + Random.Range(6, 13);
-                frontBeat = darkBeat + Random.Range(2, 5);
-                mirrorBeat = frontBeat + Random.Range(6, 19);
-                pass2Beat = mirrorBeat + Random.Range(10, 25);
-                if (Random.value < .5f) { float a = corridorX1; corridorX1 = corridorX2; corridorX2 = a; }
+                knockBeat = Mathf.Max(16, knockBeat + RandInt(-3, 4));   // un début calme : on apprend à frotter d'abord
+                stepsBeat = knockBeat + RandInt(10, 17);
+                passBeat = stepsBeat + RandInt(6, 11);
+                darkBeat = passBeat + RandInt(6, 13);
+                frontBeat = darkBeat + RandInt(2, 5);
+                mirrorBeat = frontBeat + RandInt(6, 19);
+                pass2Beat = mirrorBeat + RandInt(10, 25);
+                if (Rand01() < .5f) { float a = corridorX1; corridorX1 = corridorX2; corridorX2 = a; }
             }
             else pass2Beat = -100;
             if (Night.Level > 0)

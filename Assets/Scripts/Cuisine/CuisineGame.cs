@@ -178,7 +178,8 @@ namespace Cuisine
             submit = map.FindAction("Submit", true);
             map.Enable();
 
-            rng = new System.Random(randomRuns ? System.Environment.TickCount : 1998);
+            // nuit du jour : la même partie pour tout le monde aujourd'hui (voir DailyNight)
+            rng = new System.Random(randomRuns ? DailyNight.Seed(SceneManager.GetActiveScene().name) : 1998);
             var found = FindObjectsByType<Stain>(FindObjectsSortMode.None);
             // parties aléatoires : les taches posées au sol se décalent un peu
             if (randomRuns && stainJitter > 0)
@@ -245,7 +246,7 @@ namespace Cuisine
             waitDsp = AudioSettings.dspTime;
             firstRoom = SceneManager.GetActiveScene().buildIndex == 0;
             if (firstRoom && Night.Level == 0) learned.Clear();
-            hud.Banner(roomTitle, firstRoom ? "Appuie sur un bouton · ou pousse le stick vers le HAUT" : "Appuie sur une touche", 3600f, "#ffffff");
+            hud.Banner(roomTitle, firstRoom ? DailyNight.Label + " · la même maison pour tout le monde aujourd'hui\nAppuie sur un bouton · ou pousse le stick vers le HAUT" : "Appuie sur une touche", 3600f, "#ffffff");
             // écran d'attente de la première pièce : la démo se lance si personne n'appuie (pas au retour de la démo)
             // retour de la démo : l'appui qui l'a arrêtée compte comme le départ (lu une seule fois, ici)
             startFromDemo = DemoMode.StartNow; DemoMode.StartNow = false;

@@ -8,6 +8,13 @@ namespace Cuisine
     public abstract class RoomDirector : MonoBehaviour
     {
         public CuisineGame game;
+
+        // tirages qui changent la partie (moments de peur, motifs de ses pas) : nuit du jour, les mêmes pour tous.
+        // Les scintillements purement visuels restent sur UnityEngine.Random.
+        System.Random rnd;
+        System.Random Rnd => rnd ??= new System.Random(DailyNight.Seed(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name + "/tueur"));
+        protected int RandInt(int min, int maxExclusive) => Rnd.Next(min, maxExclusive);
+        protected float Rand01() => (float)Rnd.NextDouble();
         [Tooltip("La seule lumière temps réel de la scène")]
         public Light soapLight;
         public Transform killer;

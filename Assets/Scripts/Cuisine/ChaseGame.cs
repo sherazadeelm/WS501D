@@ -105,7 +105,7 @@ namespace Cuisine
             scrub.performed += OnScrubPerformed;   // retiré dans OnDestroy (l'asset survit aux scènes)
             map.Enable();
 
-            rng = new System.Random(System.Environment.TickCount);
+            rng = new System.Random(DailyNight.Seed("poursuite"));   // nuit du jour
             if (!exitLight) { var el = GameObject.Find("Lumiere de la sortie"); if (el) exitLight = el.GetComponent<Light>(); }
             // nuit suivante : plus rapide, plus long, il part plus près et rattrape plus vite
             if (Night.Level > 0)

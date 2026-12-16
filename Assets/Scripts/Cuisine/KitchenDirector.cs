@@ -32,7 +32,7 @@ namespace Cuisine
         void Start()
         {
             doorBaseX = endDoor.position.x;
-            if (game.randomRuns) radioBeat += Random.Range(-8, 12);
+            if (game.randomRuns) radioBeat += RandInt(-8, 12);
             killer.gameObject.SetActive(false);
         }
 
@@ -60,16 +60,16 @@ namespace Cuisine
                 }
             }
             bool rnd = game.randomRuns;
-            if (stage == 1 && kMode == KMode.None && (rnd ? Random.value < .1f : n % 12 == 6) && !WatchActive(Now)) { kMode = KMode.Pass; passT0 = Now; }
+            if (stage == 1 && kMode == KMode.None && (rnd ? Rand01() < .1f : n % 12 == 6) && !WatchActive(Now)) { kMode = KMode.Pass; passT0 = Now; }
             // il vient régulièrement à la fenêtre : un avertissement, puis il regarde quelques temps.
             // Parties aléatoires : il revient à des moments imprévisibles, plus souvent quand la pièce est presque propre,
             // et l'avertissement est parfois très court.
-            if (stage >= 1 && nextWatchBeat < 0) nextWatchBeat = n + Paced(Random.Range(6, 14));
+            if (stage >= 1 && nextWatchBeat < 0) nextWatchBeat = n + Paced(RandInt(6, 14));
             bool due = rnd ? n >= nextWatchBeat : n % 16 == 10;
             if (stage >= 1 && stage < 3 && due && game.alertUntil == 0 && !(watchUntil > 0 && Now < watchUntil + Spb * 4))
             {
                 kMode = KMode.None;
-                if (rnd) { StartWatch(Random.Range(3, 7) + stage, Random.value < .35f ? 1 : 2); nextWatchBeat = n + Paced(Random.Range(12, 23) - stage * 2); }
+                if (rnd) { StartWatch(RandInt(3, 7) + stage, Rand01() < .35f ? 1 : 2); nextWatchBeat = n + Paced(RandInt(12, 23) - stage * 2); }
                 else StartWatch(4 + stage, 2);
                 game.hud.Banner("", "… IL S'APPROCHE DE LA FENÊTRE", 1.8f, "#ff6a3c", true);
             }
@@ -89,7 +89,7 @@ namespace Cuisine
         protected override string StepPattern()
         {
             var pool = stage >= 2 || Night.Level > 0 ? new[] { "boite", "rapides", "traine" } : new[] { "lourds", "traine" };
-            return pool[Random.Range(0, pool.Length)];
+            return pool[RandInt(0, pool.Length)];
         }
         protected override string StepSound => "thud";
         protected override string StepLabel => "SES COUPS";
