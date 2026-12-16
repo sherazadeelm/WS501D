@@ -113,6 +113,7 @@ namespace Cuisine
         [HideInInspector] public RadioProp radio;
         [HideInInspector] public string endReason;
         [HideInInspector] public EchoRunner echo;
+        [HideInInspector] public KillerSteps steps;
         readonly HashSet<string> fired = new HashSet<string>();
         public bool Once(string k) => fired.Add(k);
         // règles déjà expliquées pendant la partie (d'une pièce à l'autre) : chaque nouveauté n'est présentée qu'une fois
@@ -216,6 +217,8 @@ namespace Cuisine
             // (pas de « ?? » avec les composants Unity : un composant absent n'est pas un vrai null dans l'éditeur)
             if (!TryGetComponent(out echo)) echo = gameObject.AddComponent<EchoRunner>();
             echo.game = this;
+            if (!TryGetComponent(out steps)) steps = gameObject.AddComponent<KillerSteps>();
+            steps.game = this;
             if (!hud.TryGetComponent(out PatternHud ph)) ph = hud.gameObject.AddComponent<PatternHud>();
             ph.Init(this);
 
@@ -339,6 +342,10 @@ namespace Cuisine
                 if ((TrailerFlags.Auto || DemoMode.Active) && echo.Active)
                     foreach (var sl in echo.notes.ToArray())
                         if (!sl.judged && !sl.held && t >= echo.NoteTime(sl)) echo.Press(echo.NoteTime(sl));
+                // … et pendant qu'il regarde, il frotte pile sur ses pas
+                if ((TrailerFlags.Auto || DemoMode.Active) && steps.Active)
+                    foreach (var st in steps.steps.ToArray())
+                        if (!st.used && t >= steps.StepTime(st) && t < steps.StepTime(st) + .1) OnScrub(steps.StepTime(st));
                 if (usePatterns) echo.Tick(t);
                 if (power.WasPressedThisFrame()) OnPower(t);
                 soap.Tick(dt, t, this);
@@ -438,7 +445,14 @@ namespace Cuisine
         // ---------------- actions ----------------
         void OnScrub(double t)
         {
-            // il regarde : frotter fait du bruit (la bulle de silence le couvre, la cachette aussi)
+            // il regarde : frotter fait du bruit (la bulle de silence le couvre, la cachette aussi)…
+            // sauf pile sur un de ses bruits (ses pas, ses coups contre la vitre), qui couvre le frottement
+            if (steps.Active && director.WatchActive(t))
+            {
+                if (steps.TryCover(t, out bool pf)) { Covered(pf, t); return; }
+                if (director.Watching(t) && !soap.Hidden && t >= bubbleUntil) director.Caught("TU AS FROTTÉ ENTRE " + steps.label);
+                return;
+            }
             if (director.Watching(t) && !soap.Hidden && t >= bubbleUntil) { director.Caught("TU AS FROTTÉ"); return; }
             if (radio && radio.on && Mathf.Abs(soap.X - radio.X) < 1.6f && Mathf.Abs(soap.Y - 1.05f) < .35f)
             {
@@ -483,6 +497,23 @@ namespace Cuisine
                 s.hp -= .25f; combo = 0; sfx.Play("squeak"); AddNoise(soap.Crouch ? 7 : 15, t);
                 hud.Pop(j.d < 0 ? "COUIC ! TROP TÔT" : "COUIC ! TROP TARD", "#ff9a3c"); shake = .08f; UpdateStain(s);
             }
+        }
+
+        // frottement couvert par un bruit du tueur : il n'entend rien, la tache proche part un peu
+        void Covered(bool perfect, double t)
+        {
+            sfx.Play(perfect ? "scrubPerfect" : "scrub", .3f);   // à peine audible sous son bruit
+            var s = NearStain();
+            if (s == null || water < 8) { hud.Pop(perfect ? "EN RYTHME AVEC LUI · PARFAIT" : "EN RYTHME AVEC LUI", "#ff9a7a"); return; }
+            if (s.dried && !perfect) { hud.Pop("SANG SÉCHÉ : PARFAIT SEULEMENT", "#c46a5a"); return; }
+            water = Mathf.Max(0, water - 4); AddDirt(dirtPerHit);
+            s.hp -= s.max * (perfect ? .2f : .14f); s.lastHit = t;
+            onBeat++; score += Mathf.RoundToInt((perfect ? 150 : 90) * Mult);
+            hud.Pop(perfect ? "COUVERT ! PARFAIT" : "COUVERT !", "#ff9a7a");
+            fx.Burst(StainPos(s, .2f), perfect ? 12 : 7, "#ffb0a0");
+            lightBoost = .5f;
+            ComboUp(perfect);
+            UpdateStain(s);
         }
 
         void OnPower(double t)

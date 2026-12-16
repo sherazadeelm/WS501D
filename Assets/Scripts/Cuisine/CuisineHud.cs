@@ -74,6 +74,8 @@ namespace Cuisine
 
         public void BigText(string text, string col)
         {
+            // pendant qu'il regarde, le centre de l'écran est à « NE BOUGE PLUS »
+            if (game.director.WatchActive(game.clock.Now)) return;
             bigText.Text = text; bigText.Color = CuisineArt.Hex(col); bigT = 0;
         }
 

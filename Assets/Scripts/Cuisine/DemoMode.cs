@@ -67,7 +67,7 @@ namespace Cuisine
             var g = game; var s = g.soap; double t = g.clock.Now;
             Move = 0;
             if (g.phase != CuisineGame.Phase.Play) { caption.text = ""; return; }
-            if (g.director.WatchActive(t)) { caption.text = "IL PASSE : NE BOUGE PLUS, NE FROTTE PLUS"; return; }
+            if (g.director.WatchActive(t)) { caption.text = g.steps.Active ? "3 · IL PASSE : NE BOUGE PLUS · FROTTE SEULEMENT SUR SES PAS" : "3 · IL PASSE : NE BOUGE PLUS"; return; }
 
             float targetX; string text;
             var pud = g.NearestWater();

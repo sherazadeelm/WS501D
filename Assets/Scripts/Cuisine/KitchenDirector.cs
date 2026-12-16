@@ -50,7 +50,7 @@ namespace Cuisine
             {
                 stage = st;
                 if (st == 1) { game.hud.Banner("", "… des pas dans la pièce d'à côté. Écoute bien …", 3f); kMode = KMode.Pass; passT0 = Now; game.sfx.Play("step"); }
-                if (st == 2) { game.hud.Banner("IL TE REGARDE", "Ne bouge plus tant qu'il est à la fenêtre", 2.6f, "#ff4040", true); kMode = KMode.Window; Scare("window"); StartWatch(5, 0); }
+                if (st == 2) { game.hud.Banner("IL TE REGARDE", "Ne bouge plus tant qu'il est à la fenêtre · frotte seulement quand il tape à la vitre", 2.6f, "#ff4040", true); kMode = KMode.Window; Scare("window"); StartWatch(5, 0); }
                 if (st == 3)
                 {
                     game.hud.Banner("TOUT EST PROPRE… OU PRESQUE", "Une dernière flaque, tout au fond, devant la porte. Il est juste derrière. Nettoie-la… et cours.", 3.8f, "#ff4040", true);
@@ -75,7 +75,7 @@ namespace Cuisine
             }
             if (stage == 3 && n % 8 == 0) { rattleUntil = Now + .7; game.sfx.Play("door"); }
             if (stage == 1 && n % 4 == 0) { game.sfx.Play("step", .6f); if (Random.value < .5f) signUntil = Now + Spb * 2; if (Random.value < .3f) rattleUntil = Now + .8; }
-            if (stage >= 2) { if (n % 4 == 2) game.sfx.Play("breath"); if (n % 2 == 0) game.sfx.Play("step", .7f); if (Random.value < .25f) signUntil = Now + Spb * 1.5; }
+            if (stage >= 2) { if (n % 4 == 2) game.sfx.Play("breath"); if (n % 2 == 0 && !game.steps.Active) game.sfx.Play("step", .7f); if (Random.value < .25f) signUntil = Now + Spb * 1.5; }
             if (game.alertUntil > 0) game.sfx.Play("step");
             // il passe dans la pièce d'à côté : des pas qui approchent puis s'éloignent
             if (kMode == KMode.Pass)
@@ -84,6 +84,15 @@ namespace Cuisine
                 game.sfx.Play("step", .3f + .6f * Mathf.Sin(Mathf.PI * p));
             }
         }
+
+        // à la fenêtre, il tape contre la vitre : plus la pièce est propre, plus son rythme est piégeux
+        protected override string StepPattern()
+        {
+            var pool = stage >= 2 || Night.Level > 0 ? new[] { "boite", "rapides", "traine" } : new[] { "lourds", "traine" };
+            return pool[Random.Range(0, pool.Length)];
+        }
+        protected override string StepSound => "thud";
+        protected override string StepLabel => "SES COUPS";
 
         void Scare(string kind)
         {

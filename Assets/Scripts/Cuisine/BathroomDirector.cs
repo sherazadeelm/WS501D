@@ -91,7 +91,7 @@ namespace Cuisine
             }
             if (n == passBeat - 2 && !doorOpen && Once("warn"))   // pièce déjà propre : on ne bloque plus le joueur qui part
             {
-                g.hud.Banner("", "Des pas dans le couloir… Tant que tu les entends : ne bouge pas, ne frotte pas.", 3.2f, "#ff4040", true);   // le titre « NE BOUGE PLUS » est déjà au centre (PatternHud)
+                g.hud.Banner("", "Des pas dans le couloir… Ne bouge pas. Tu peux frotter, mais seulement sur ses pas.", 3.2f, "#ff4040", true);   // le titre « NE BOUGE PLUS » est déjà au centre (PatternHud)
                 StartWatch(7, 2);
             }
             if (n == passBeat && fired.Contains("warn") && Once("pass")) { kMode = KMode.Pass; passT0 = t; g.sfx.Play("step"); }
@@ -115,12 +115,16 @@ namespace Cuisine
             if (n == stepsBeat + 8) g.sfx.Play("scratch", .8f);
             if (n > passBeat && n % 8 == 4) g.sfx.Play("breath", .7f);
             // il passe dans le couloir : on ne le voit pas, on entend ses pas (de plus en plus fort, puis ils s'éloignent)
-            if (kMode == KMode.Pass)
+            // (pendant la surveillance, ses pas sont joués en rythme par KillerSteps)
+            if (kMode == KMode.Pass && !g.steps.Active)
             {
                 float p = Mathf.Clamp01((float)((t - passT0) / (8 * Spb)));
                 g.sfx.Play("step", .35f + .65f * Mathf.Sin(Mathf.PI * p));
             }
         }
+
+        // premier passage : des pas lourds, réguliers ; ensuite (ou les nuits suivantes) il boite
+        protected override string StepPattern() => fired.Contains("pass") || Night.Level > 0 ? "boite" : "lourds";
 
         void Scare(Screamer.Kind kind)
         {

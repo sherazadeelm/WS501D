@@ -16,6 +16,10 @@ namespace Cuisine
         readonly List<TextMeshProUGUI> holdLabels = new List<TextMeshProUGUI>();   // « MAINTIENS » dans chaque note longue (null pour les autres)
         Stain shownFor;
         double shownN0 = double.MinValue;
+        // ses pas (pendant la surveillance) : la mesure affichée et les pas qu'elle contient
+        double shownStepMeasure = double.MinValue;
+        readonly List<KillerSteps.Step> shownSteps = new List<KillerSteps.Step>();
+        static readonly Color StepRed = CuisineArt.Hex("#ff3a3a"), StepDim = new Color(1, .23f, .23f, .35f);
 
         const float TrackW = 760, TrackH = 46;
         static readonly Color Blue = CuisineArt.Hex("#7cc8ff"), Gold = CuisineArt.Hex("#f2c94c"), Red = CuisineArt.Hex("#c0392b"),
@@ -59,12 +63,22 @@ namespace Cuisine
             if (game.phase == CuisineGame.Phase.Play && d.WatchActive(t))
             {
                 bool warn = d.WatchWarning(t);
-                watch.text = warn ? "IL ARRIVE… PRÉPARE-TOI À T'ARRÊTER" : d.watchCaught ? "IL T'A VU" : game.soap.Hidden ? "CACHÉ… IL NE TE VOIT PAS" : "NE BOUGE PLUS";
+                watch.text = warn ? "IL ARRIVE… ARRÊTE-TOI ET ÉCOUTE" : d.watchCaught ? "IL T'A VU" : game.soap.Hidden ? "CACHÉ… IL NE TE VOIT PAS" : "NE BOUGE PLUS";
                 watch.fontSize = warn ? 52 : 92;
                 watch.color = warn ? CuisineArt.Hex("#ff9a7a") : CuisineArt.Hex("#ff3a3a");
                 watch.alpha = warn && Mathf.FloorToInt(Time.time * 4) % 2 == 0 ? .35f : 1;
             }
             else watch.text = "";
+
+            // ---- ses pas sur la partition (pendant qu'il regarde)
+            var ks = game.steps;
+            if (game.phase == CuisineGame.Phase.Play && ks != null && ks.Active && d.WatchActive(t))
+            {
+                panel.gameObject.SetActive(true);
+                ShowSteps(ks, d, t);
+                return;
+            }
+            shownStepMeasure = double.MinValue;
 
             // ---- partition
             bool show = game.usePatterns && e != null && e.Active && game.phase == CuisineGame.Phase.Play;
@@ -92,8 +106,52 @@ namespace Cuisine
             }
         }
 
+        // une mesure de ses pas à la fois : notes rouges, tête de lecture rouge ; un pas couvert devient doré
+        void ShowSteps(KillerSteps ks, RoomDirector d, double t)
+        {
+            double b = ks.BeatIn(t);
+            double m = ks.FromBeat + System.Math.Max(0, System.Math.Floor((b - ks.FromBeat) / 4)) * 4;
+            if (m != shownStepMeasure) RebuildSteps(ks, m);
+            bool pre = b < ks.FromBeat;
+            bool safe = game.soap.Hidden || t < game.bubbleUntil;
+            status.text = pre ? "ÉCOUTE " + ks.label + "… " + Mathf.CeilToInt((float)(ks.FromBeat - b))
+                        : safe ? "CACHÉ · IL NE T'ENTEND PAS" : game.hud.scrubLabel + " SUR " + ks.label;
+            status.color = pre ? CuisineArt.Hex("#ff9a7a") : StepRed;
+            title.text = "JAMAIS ENTRE";
+            track.GetComponent<Image>().color = new Color(.18f, .02f, .03f, pre ? .4f : .7f);
+            float x = Mathf.Clamp01((float)(b - m) / 4f);
+            head.anchorMin = new Vector2(x, 0); head.anchorMax = new Vector2(x, 1);
+            head.GetComponent<Image>().color = StepRed;
+
+            double w = game.clock.windowMs / 1000.0 * 1.2;
+            for (int i = 0; i < shownSteps.Count && i < noteImgs.Count; i++)
+            {
+                var s = shownSteps[i]; double st = ks.StepTime(s);
+                bool due = !s.used && System.Math.Abs(t - st) <= w;
+                noteImgs[i].color = s.used ? Gold : due ? StepRed : t > st + w ? StepDim : new Color(1, .35f, .35f, .7f);
+            }
+        }
+
+        void RebuildSteps(KillerSteps ks, double m)
+        {
+            shownStepMeasure = m; shownFor = null; shownN0 = double.MinValue;
+            foreach (var im in noteImgs) Destroy(im.gameObject);
+            noteImgs.Clear(); holdLabels.Clear(); shownSteps.Clear();
+            foreach (var s in ks.steps)
+            {
+                if (s.beat < m - .01 || s.beat >= m + 4 - .01) continue;
+                float x = (float)(s.beat - m) / 4f;
+                var r = Rect("Pas", track, new Vector2(x, .5f), new Vector2(x, .5f), new Vector2(0, .5f), new Vector2(4, 0), new Vector2(30, 30));
+                var im = r.gameObject.AddComponent<Image>();
+                im.sprite = game.hud.circle; im.raycastTarget = false;
+                noteImgs.Add(im); holdLabels.Add(null); shownSteps.Add(s);
+            }
+            head.SetAsLastSibling();
+        }
+
         void Rebuild(EchoRunner e)
         {
+            head.GetComponent<Image>().color = Color.white;
             shownFor = e.stain; shownN0 = e.n0;
             foreach (var im in noteImgs) Destroy(im.gameObject);
             noteImgs.Clear(); holdLabels.Clear();

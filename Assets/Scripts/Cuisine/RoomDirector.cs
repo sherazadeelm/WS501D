@@ -61,7 +61,14 @@ namespace Cuisine
             watchWarn = t; watchFrom = t + warnBeats * Spb; watchUntil = watchFrom + beats * Spb;
             watchCaught = false; watchEndSaid = false;
             game.sfx.Play("breath");
+            // ses bruits tombent en rythme pendant qu'il regarde : on peut frotter dessus (KillerSteps)
+            if (game.steps) game.steps.Begin(StepPattern(), watchFrom, watchUntil, StepSound, StepLabel);
         }
+
+        // rythme, son et nom de ses bruits pendant la surveillance (voir KillerSteps.Patterns)
+        protected virtual string StepPattern() => "lourds";
+        protected virtual string StepSound => "step";
+        protected virtual string StepLabel => "SES PAS";
 
         // un petit délai de grâce au début : on a le temps de lâcher la direction
         public bool Watching(double t) => watchUntil > 0 && t >= watchFrom + .15 && t < watchUntil;
