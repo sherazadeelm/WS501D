@@ -245,12 +245,16 @@ namespace Cuisine
             if (firstRoom && Night.Level == 0) learned.Clear();
             hud.Banner(roomTitle, firstRoom ? "Appuie sur un bouton · ou pousse le stick vers le HAUT" : "Appuie sur une touche", 3600f, "#ffffff");
             // écran d'attente de la première pièce : la démo se lance si personne n'appuie (pas au retour de la démo)
-            if (firstRoom && Night.Level == 0 && !DemoMode.StartNow)
+            // retour de la démo : l'appui qui l'a arrêtée compte comme le départ (lu une seule fois, ici)
+            startFromDemo = DemoMode.StartNow; DemoMode.StartNow = false;
+            if (firstRoom && Night.Level == 0 && !startFromDemo)
             {
                 demo = gameObject.AddComponent<DemoMode>();
                 demo.Init(this, gameMap);
             }
         }
+
+        bool startFromDemo;
 
         DemoMode demo;
         int CallResponseIndex => patternSet == "bathroom" ? callResponseStain : -1;
@@ -291,9 +295,9 @@ namespace Cuisine
             if (phase == Phase.Wait)
             {
                 if (firstRoom) StickFix.Calibrate(controls);
-                // retour de la démo : l'appui qui l'a arrêtée compte comme le départ
-                bool pressed = StartGate.AnyPressed(gameMap) || DemoMode.StartNow;
-                if (gate.Ready(AudioUnlocked(), pressed, firstRoom)) { DemoMode.StartNow = false; Begin(); }
+                bool pressed = StartGate.AnyPressed(gameMap) || startFromDemo;
+                if (pressed && demo != null) demo.Touched();   // quelqu'un est là : pas de démo
+                if (gate.Ready(AudioUnlocked(), pressed, firstRoom)) Begin();
                 else if (demo != null && demo.ShouldStart)
                 {
                     // personne ne joue : la démo démarre, sans le son si le navigateur le bloque encore

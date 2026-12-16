@@ -19,13 +19,16 @@ namespace Cuisine
         float pendingAt = -1;
 
         // needPress (première pièce) : on attend toujours un appui, même quand le son est déjà libre
-        // (sinon la partie démarrerait toute seule, sans écran d'attente ni démo)
+        // (sinon la partie démarrerait toute seule, sans écran d'attente ni démo).
+        // Un appui fait pendant que le son n'était pas prêt compte toujours quand le son arrive :
+        // dans le navigateur, c'est justement cet appui qui libère le son, quelques images plus tard.
         public bool Ready(bool audioOk, bool anyInput, bool needPress)
         {
-            if (audioOk && (!needPress || anyInput)) { AudioClock.Silent = false; return true; }
+            if (anyInput && pendingAt < 0) pendingAt = Time.unscaledTime + .4f;
+            bool pressed = anyInput || pendingAt >= 0;
+            if (audioOk && (!needPress || pressed)) { AudioClock.Silent = false; return true; }
             if (audioOk) return false;
             if (AudioClock.Silent && (!needPress || anyInput)) return true;
-            if (anyInput && pendingAt < 0) pendingAt = Time.unscaledTime + .4f;
             if (pendingAt >= 0 && Time.unscaledTime >= pendingAt) { AudioClock.Silent = true; return true; }
             return false;
         }

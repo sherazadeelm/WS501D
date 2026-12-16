@@ -25,13 +25,15 @@ namespace Cuisine
 
         CuisineGame game;
         InputActionMap map;
-        float waitSince;
+        // temps passé sur l'écran d'attente, compté image par image : au lancement, Time.unscaledTime fait un saut
+        // de plusieurs secondes (chargement), ce qui lançait la démo presque tout de suite
+        float waited;
         TextMeshProUGUI cta, caption;
 
         public void Init(CuisineGame g, InputActionMap m)
         {
             game = g; map = m;
-            waitSince = Time.unscaledTime;
+            waited = 0;
             Active = false; Move = 0;
             var root = (RectTransform)g.hud.transform;
             cta = MakeText("DemoAppel", root, g.hud.font, 54, new Vector2(0, -60), new Vector2(1600, 70));
@@ -43,14 +45,22 @@ namespace Cuisine
         }
 
         // l'écran d'attente demande-t-il de lancer la démo ?
-        public bool ShouldStart => !Active && Time.unscaledTime - waitSince >= delay;
+        public bool ShouldStart => !Active && waited >= delay;
+
+        // un appui ou un coup de stick sur l'écran d'attente : le compte repart de zéro
+        public void Touched() => waited = 0;
 
         public void OnStarted() { Active = true; Debug.Log("[Démo] la démo commence"); }
 
         void Update()
         {
             if (game == null) return;
-            if (!Active) { cta.text = caption.text = ""; return; }
+            if (!Active)
+            {
+                cta.text = caption.text = "";
+                if (game.phase == CuisineGame.Phase.Wait) waited += Mathf.Min(Time.unscaledDeltaTime, .1f);
+                return;
+            }
 
             // n'importe quel bouton ou un coup de stick : on joue pour de vrai
             if (StartGate.AnyPressed(map)) { Exit(); return; }
