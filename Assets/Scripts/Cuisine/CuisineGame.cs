@@ -141,7 +141,8 @@ namespace Cuisine
 
         public double Spb => clock.Spb;
         public float Mult => 1 + Mathf.Min(3, Mathf.Floor(combo / 5f) * .5f);
-        public int Layers => clock.Now < ultiMusicUntil ? 3 : (combo >= 3 ? 1 : 0) + (combo >= 8 ? 1 : 0) + (combo >= 15 ? 1 : 0);
+        // la mélodie joue toujours (sinon, combo cassé, il ne restait que la grosse caisse) ; le combo ajoute la basse puis la batterie
+        public int Layers => clock.Now < ultiMusicUntil ? 3 : 1 + (combo >= 4 ? 1 : 0) + (combo >= 10 ? 1 : 0);
         double ultiMusicUntil;
         public bool FinalLocked => director.FinalLocked;
 
@@ -631,7 +632,7 @@ namespace Cuisine
         public void ComboUp(bool perfect)
         {
             combo++; maxCombo = Mathf.Max(maxCombo, combo); AddUlti(perfect ? 3 : 1.5f);
-            string name = combo == 3 ? "+ MÉLODIE" : combo == 8 ? "+ BASSE" : combo == 15 ? "+ BATTERIE" : null;
+            string name = combo == 4 ? "+ BASSE" : combo == 10 ? "+ BATTERIE" : null;
             if (name != null) { hud.BigText("COMBO ×" + combo, "#f2c94c"); hud.Pop(name, "#f2c94c"); sfx.Play("comboUp"); fovKick = 6; }
             else if (combo % 10 == 0) hud.BigText("COMBO ×" + combo, "#f2c94c");
         }
