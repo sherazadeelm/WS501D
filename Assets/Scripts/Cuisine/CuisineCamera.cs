@@ -57,8 +57,14 @@ namespace Cuisine
                 g.shake = Mathf.Max(0, g.shake - dt * .8f);
             }
             p.y += g.bump; g.bump *= .82f;
-            transform.SetPositionAndRotation(p, Quaternion.Euler(pitch, 0, 0));
             cam.fieldOfView = baseFov - 10 * zoom + g.fovKick;
+            // décors pixellisés : la caméra avance pixel par pixel (sur le plan de jeu), pour que les pixels ne grouillent pas
+            if (PixelLook.SnapCamera)
+            {
+                float u = PixelLook.WorldPixel(cam, distance);
+                p.x = PixelLook.Snap(p.x, u); p.y = PixelLook.Snap(p.y, u);
+            }
+            transform.SetPositionAndRotation(p, Quaternion.Euler(pitch, 0, 0));
             g.fovKick *= Mathf.Pow(.02f, dt);
         }
     }

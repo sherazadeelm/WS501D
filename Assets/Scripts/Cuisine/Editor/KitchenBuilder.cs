@@ -140,7 +140,9 @@ namespace Cuisine.EditorTools
                 so.FindProperty("m_SupportsHDR").boolValue = false;
                 so.FindProperty("m_MainLightShadowsSupported").boolValue = false;
                 so.FindProperty("m_AdditionalLightShadowsSupported").boolValue = false;
-                so.FindProperty("m_RenderScale").floatValue = .7f;
+                // décors pixellisés (voir PixelLook) : rendu au tiers de l'écran (640×360), agrandi sans lissage
+                so.FindProperty("m_RenderScale").floatValue = 1f / PixelLook.DefaultFactor;
+                so.FindProperty("m_UpscalingFilter").intValue = (int)UnityEngine.Rendering.Universal.UpscalingFilterSelection.Point;
                 so.FindProperty("m_MSAA").intValue = 1;
                 so.ApplyModifiedProperties();
                 EditorUtility.SetDirty(a);
