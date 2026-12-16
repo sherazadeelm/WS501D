@@ -40,7 +40,8 @@ namespace Cuisine
         readonly List<Image> marks = new List<Image>();
         RectTransform namePanel;
 
-        static readonly Color Gold = CuisineArt.Hex("#f2c94c"), Red = CuisineArt.Hex("#e3202c"), Osd = CuisineArt.Hex("#f4f1e8"), Muted = CuisineArt.Hex("#cfcab8");
+        // mêmes couleurs que l'affichage du caméscope (OsdKit)
+        static readonly Color Gold = OsdKit.Gold, Red = OsdKit.Red, Osd = OsdKit.White, Muted = OsdKit.Grey, Ink = new Color(.04f, .03f, .03f);
 
         void Build(TMP_FontAsset f, InputActionAsset controls, int pts)
         {
@@ -64,23 +65,30 @@ namespace Cuisine
             var root = (RectTransform)transform;
 
             var bg = Rect("Fond", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero).gameObject.AddComponent<Image>();
-            bg.color = new Color(.01f, .015f, .03f, .96f); bg.raycastTarget = false;
+            bg.color = new Color(0, 0, 0, 1); bg.raycastTarget = false;
 
             title = Text("Titre", root, new Vector2(0, 360), new Vector2(1800, 110), 92, Gold, "RECORD DE LA BORNE !");
             TitleFont.Use(title);
-            scoreText = Text("Score", root, new Vector2(0, 250), new Vector2(1000, 90), 80, Osd, score.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("fr-FR")));
+            scoreText = Text("Score", root, new Vector2(0, 250), new Vector2(1000, 90), 84, Osd, OsdKit.Counter(score));
+            scoreText.characterSpacing = 8;
+            // magnétoscope en pause pendant la saisie
+            var rec = Text("Pause", root, new Vector2(0, 0), new Vector2(600, 50), 34, Osd, "<sprite name=\"box_on\"><sprite name=\"box_on\"> PAUSE");
+            rec.rectTransform.anchorMin = rec.rectTransform.anchorMax = rec.rectTransform.pivot = new Vector2(0, 1);
+            rec.rectTransform.anchoredPosition = new Vector2(61, -40); rec.alignment = TextAlignmentOptions.TopLeft;
 
             namePanel = Rect("Nom", root, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(0, 30), new Vector2(600, 220));
             Text("Consigne", namePanel, new Vector2(0, 120), new Vector2(1200, 50), 40, Muted, "ÉCRIS TON NOM");
             for (int i = 0; i < 3; i++)
             {
                 var x = (i - 1) * 170f;
-                slots.Add(Text("Lettre" + i, namePanel, new Vector2(x, 0), new Vector2(150, 170), 150, Osd, ""));
-                var m = Rect("Curseur" + i, namePanel, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(x, -95), new Vector2(120, 10)).gameObject.AddComponent<Image>();
+                // la case choisie est inversée (fond blanc, lettre noire), comme la ligne choisie d'un menu de magnétoscope
+                var m = Rect("Case" + i, namePanel, new Vector2(.5f, .5f), new Vector2(.5f, .5f), new Vector2(x, 0), new Vector2(136, 164)).gameObject.AddComponent<Image>();
                 m.raycastTarget = false; marks.Add(m);
+                slots.Add(Text("Lettre" + i, namePanel, new Vector2(x, 6), new Vector2(150, 170), 150, Osd, ""));
             }
             help = Text("Aide", root, new Vector2(0, -190), new Vector2(1800, 50), 34, Muted,
-                "STICK HAUT / BAS : LETTRE   ·   GAUCHE / DROITE : CASE   ·   FROTTER : VALIDER   ·   POUVOIR : RETOUR");
+                Pad.Up + Pad.Down + " LETTRE    " + Pad.LeftRight + " CASE    " + Pad.Scrub + " VALIDER    " + Pad.Power + " RETOUR");
+            foreach (var t in GetComponentsInChildren<TextMeshProUGUI>()) if (t != title) ShadowText.Add(t);
             message = Text("Message", root, new Vector2(0, -260), new Vector2(1600, 50), 38, Red, "");
             boardText = Text("Classement", root, new Vector2(0, -60), new Vector2(900, 560), 40, Osd, "");
             boardText.alignment = TextAlignmentOptions.Top;
@@ -154,19 +162,18 @@ namespace Cuisine
             help.gameObject.SetActive(false);
             scoreText.gameObject.SetActive(false);
             title.text = "CLASSEMENT DE LA BORNE";
-            var fr = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
             var sb = new System.Text.StringBuilder();
             var list = Anatidae.Highscores;
             for (int i = 0; i < Mathf.Min(Anatidae.TopCount, list.Count); i++)
             {
                 bool me = list[i].name == name;
-                string line = $"{i + 1,2}.  {list[i].name,-4}  {list[i].score.ToString("N0", fr),10}";
-                sb.AppendLine(me ? $"<color=#f2c94c>{line}</color>" : line);
+                string line = $"{i + 1,2}.  {list[i].name,-4}  {OsdKit.Counter(list[i].score)}";
+                sb.AppendLine(me ? $"<color=#f2c94c>{Pad.Play} {line}</color>" : "   " + line);
             }
             boardText.text = sb.ToString();
             boardText.gameObject.SetActive(true);
             message.color = err != null ? Red : Gold;
-            message.text = err ?? "APPUIE SUR UN BOUTON";
+            message.text = err ?? "APPUIE SUR " + Pad.Scrub;
             message.rectTransform.anchoredPosition = new Vector2(0, -400);
         }
 
@@ -183,8 +190,10 @@ namespace Cuisine
             for (int i = 0; i < 3; i++)
             {
                 slots[i].text = Anatidae.NameChars[letters[i]].ToString();
-                slots[i].color = i == slot ? Gold : Osd;
-                marks[i].color = i == slot ? Gold : new Color(1, 1, 1, .25f);
+                bool on = i == slot;
+                slots[i].color = on ? Ink : Osd;
+                marks[i].color = on ? Osd : new Color(1, 1, 1, .08f);
+                if (slots[i].TryGetComponent(out ShadowText sh)) sh.enabled = !on;
             }
         }
 
