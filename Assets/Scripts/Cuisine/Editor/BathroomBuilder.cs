@@ -130,14 +130,17 @@ namespace Cuisine.EditorTools
             var exit = jeu.AddComponent<ArcadeExit>();
             exit.controls = controls;
             var fx = KitchenBuilder.BuildFx(jeu.transform);
-            clock.bpm = 72;                 // début lent ; ça accélère après chaque tache
+            // niveau 1 : lent et tolérant, il accélère à peine (les tests montraient qu'il allait trop vite)
+            clock.bpm = 64; clock.windowMs = 170;
             game.controls = controls; game.clock = clock; game.sfx = sfx; game.soap = soap; game.cam = cc; game.director = dir; game.fx = fx;
             game.roomTitle = "SALLE DE BAIN"; game.roomColor = "#8fc4ff";
             game.roomIntro = "Frotte les taches en rythme avec les gouttes · HAUT pour grimper";
             game.musicLabel = "MUSIQUE 1";
             game.nextScene = "Proto_Cuisine";
             game.patternSet = "bathroom";
-            game.limitBeats = 96;           // ≈ 1 min 15 à 72 BPM (le tempo monte en route), puis la porte s'ouvre toute seule
+            game.limitBeats = 86;           // ≈ 1 min 20 à 64 BPM (le tempo monte un peu en route), puis la porte s'ouvre toute seule
+            game.speedUpPerStain = .015f; game.maxSpeed = 1.12f;
+            game.windowShrinkMs = 4; game.minWindowMs = 150;
             game.startWater = 0;            // savon sec au départ : la première tache apprend l'eau
             game.startDirt = 0;
             game.noiseCanKill = false; game.noiseCap = 90;

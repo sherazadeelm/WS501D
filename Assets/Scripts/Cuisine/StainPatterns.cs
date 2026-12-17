@@ -56,7 +56,7 @@ namespace Cuisine
         {
             new[] { "petite", "eclab", "trainee", "double" },
             new[] { "sync", "eclab", "silence", "boiteux", "goutte" },
-            new[] { "grosse", "galop", "cascade", "trainee2" },
+            new[] { "grosse", "sync", "goutte", "eclab" },   // niveau 1 : pas de motif de la cuisine
         };
         static readonly string[][] KitchenTiers =
         {

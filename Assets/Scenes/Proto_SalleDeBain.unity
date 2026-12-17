@@ -11903,7 +11903,7 @@ MonoBehaviour:
   director: {fileID: 529498291}
   fx: {fileID: 1034730389}
   noiseSpeed: 1
-  limitBeats: 96
+  limitBeats: 86
   god: 0
   startWater: 0
   startDirt: 0
@@ -11928,10 +11928,10 @@ MonoBehaviour:
   puddleCapacity: 140
   randomRuns: 1
   stainJitter: 0.6
-  speedUpPerStain: 0.03
-  maxSpeed: 1.25
-  windowShrinkMs: 7
-  minWindowMs: 100
+  speedUpPerStain: 0.015
+  maxSpeed: 1.12
+  windowShrinkMs: 4
+  minWindowMs: 150
   hardCombo1: 12
   hardCombo2: 24
   phase: 0
@@ -12050,9 +12050,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cac89a3d55fc5488ba89dbd90ebbe45c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Cuisine.BeatClock
-  bpm: 72
+  bpm: 64
   speed: 1
-  windowMs: 130
+  windowMs: 170
   offsetMs: 0
 --- !u!114 &529498294
 MonoBehaviour:
