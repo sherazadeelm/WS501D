@@ -56,6 +56,7 @@ namespace Cuisine
             Color osd = CuisineArt.Hex("#f4f1e8"), muted = CuisineArt.Hex("#cfcab8");
 
             vignette = Img("Vignette", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, vignetteSprite, Color.clear);
+            PixelLook.DrawInScene(vignette, Camera.main);   // plein écran en 1080p, elle coûterait trop cher
 
             roomName = Txt("NomPiece", root, new Vector2(0, 1), new Vector2(61, -60), new Vector2(900, 64), 60, CuisineArt.Hex("#ff5a5a"), TextAlignmentOptions.TopLeft, Night.Level > 0 ? "POURSUITE · " + Night.Label : "POURSUITE");
             roomInfo = Txt("Distance", root, new Vector2(0, 1), new Vector2(61, -117), new Vector2(1100, 40), 33, muted, TextAlignmentOptions.TopLeft, "");

@@ -58,6 +58,7 @@ namespace Cuisine
             startTime = Time.time;
             canvasRect = (RectTransform)transform;
             cam = Camera.main;
+            PixelLook.DrawInScene(vignette, cam);   // plein écran en 1080p, elle coûtait 6 images/s
             foreach (var v in new[] { bannerTitle, bigText, endTitle }) TitleFont.Use(v);   // gros titres : la typo du titre du jeu
             // commandes : les boutons de la borne (dans l'éditeur, la touche du clavier en plus)
             scrubLabel = Pad.Scrub; powerLabel = Pad.Power;

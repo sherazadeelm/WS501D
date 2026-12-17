@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
+using UnityEngine.UI;
 
 namespace Cuisine
 {
@@ -59,6 +60,22 @@ namespace Cuisine
             if (Factor <= 1 || cam == null) return 0;
             float h = Mathf.Max(1, cam.pixelHeight / (float)Factor);
             return 2 * distance * Mathf.Tan(cam.fieldOfView * .5f * Mathf.Deg2Rad) / h;
+        }
+
+        // Déplace une image plein écran de l'interface vers la scène pixellisée : même aspect, toujours sous le HUD,
+        // mais dessinée à 1/Factor de la résolution (9 fois moins de pixels transparents au facteur 3).
+        // Sert à la vignette rouge, le plus gros coût mesuré en rendu logiciel.
+        public static void DrawInScene(Image image, Camera cam)
+        {
+            if (image == null || cam == null) return;
+            var go = new GameObject(image.name + " (scène)", typeof(Canvas));   // calque Default : vu par la caméra
+            var canvas = go.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cam;
+            canvas.planeDistance = cam.nearClipPlane + .02f;   // devant tout le décor
+            canvas.sortingOrder = 1000;                        // après les calques transparents et les dessins au feutre
+            image.transform.SetParent(go.transform, false);
+            image.gameObject.layer = go.layer;
         }
 
         public static float Snap(float v, float unit) => unit > 0 ? Mathf.Round(v / unit) * unit : v;
