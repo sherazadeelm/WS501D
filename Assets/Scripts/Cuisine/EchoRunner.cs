@@ -59,7 +59,7 @@ namespace Cuisine
                 double nt = NoteTime(s);
                 if (!s.lit && t >= nt) { s.lit = true; g.fx.Burst(new Vector3(stain.X, stain.ViewY + .15f, stain.ViewZ), 4, "#7cc8ff"); }
                 if (s.held && !s.judged && t >= nt + s.n.h * Spb - w * .5) { s.held = false; Hit(s, s.perfect, t, true); }
-                if (!s.judged && !s.held && t > nt + w) Miss(s, "RATÉ", t);
+                if (!s.judged && !s.held && t > nt + w) Miss(s, PatternHud.Result.Miss, t);
             }
             if (stain == null) return;
 
@@ -167,7 +167,7 @@ namespace Cuisine
         {
             var g = game;
             double w = W;
-            if (t < StartTime - w) { g.hud.Pop("PRÊT…", "#7cc8ff"); return; } // pendant le décompte : rien ne compte
+            if (t < StartTime - w) return;   // pendant le décompte (la pile se remplit) : rien ne compte
             NoteState best = null; double bd = 1e9;
             foreach (var s in notes)
             {
@@ -178,13 +178,13 @@ namespace Cuisine
             if (best != null && bd <= w)
             {
                 bool perfect = bd <= w * PerfectPart;
-                if (best.n.h > 0) { best.held = true; best.perfect = perfect; g.sfx.Play(perfect ? "scrubPerfect" : "scrub", .7f); g.hud.Pop("TIENS…", "#7cc8ff"); }
+                if (best.n.h > 0) { best.held = true; best.perfect = perfect; g.sfx.Play(perfect ? "scrubPerfect" : "scrub", .7f); }
                 else Hit(best, perfect, t, false);
             }
             else
             {
                 g.ComboBreak(); g.sfx.Play("squeak"); g.AddNoise(6, t); g.shake = Mathf.Max(g.shake, .06f);
-                g.hud.Pop(best != null && t < NoteTime(best) ? "COUIC ! TROP TÔT" : "COUIC ! PAS DANS LE RYTHME", "#ff9a3c");
+                g.partition.Judge(best == null ? PatternHud.Result.Miss : t < NoteTime(best) ? PatternHud.Result.Early : PatternHud.Result.Late);
                 Regrow();
                 g.PressError(t); g.CountMiss();
             }
@@ -195,7 +195,7 @@ namespace Cuisine
             if (stain == null) return;
             double w = W;
             foreach (var s in notes)
-                if (s.held && !s.judged && t < NoteTime(s) + s.n.h * Spb - w * 1.2) { s.held = false; Miss(s, "LÂCHÉ TROP TÔT", t); }
+                if (s.held && !s.judged && t < NoteTime(s) + s.n.h * Spb - w * 1.2) { s.held = false; Miss(s, PatternHud.Result.Early, t); }
         }
 
         void Hit(NoteState s, bool perfect, double t, bool hold)
@@ -211,7 +211,7 @@ namespace Cuisine
             if (st.dried && !perfect)
             {
                 // un « bien » sur du sang séché n'enlève rien, mais ne casse pas le combo
-                s.ok = false; g.CountHit(false); g.sfx.Play("dry"); g.hud.Pop("SANG SÉCHÉ : PARFAIT SEULEMENT", "#c46a5a");
+                s.ok = false; g.CountHit(false); g.sfx.Play("dry"); g.partition.Judge(PatternHud.Result.Dull);
                 g.fx.Burst(pos, 5, "#5a1a14"); return;
             }
             s.ok = true; s.perfect = perfect;
@@ -223,18 +223,18 @@ namespace Cuisine
             g.onBeat++; g.score += Mathf.RoundToInt((perfect ? 100 : 60) * g.Mult);
             int idx = notes.IndexOf(s);
             g.sfx.Play("note" + (idx % 6)); g.sfx.Play(perfect ? "scrubPerfect" : "scrub", .6f);
-            g.hud.Pop(hold ? "TENU !" : perfect ? "PARFAIT" : "BIEN", perfect ? "#f2c94c" : "#f4f1e8");
+            g.partition.Judge(perfect ? PatternHud.Result.Perfect : PatternHud.Result.Good);
             g.fx.Burst(pos, perfect ? 14 : 8, Color.white);
             g.fovKick = Mathf.Max(g.fovKick, perfect ? 2.5f : 1.2f); g.shake = Mathf.Max(g.shake, .05f); g.lightBoost = perfect ? 1.2f : .6f;
             g.ComboUp(perfect);
             g.UpdateStain(st);
         }
 
-        void Miss(NoteState s, string why, double t)
+        void Miss(NoteState s, PatternHud.Result why, double t)
         {
             var g = game;
             s.judged = true; s.ok = false;
-            g.ComboBreak(); g.sfx.Play("squeak"); g.AddNoise(6, t); g.hud.Pop(why, "#ff9a3c"); g.shake = Mathf.Max(g.shake, .06f);
+            g.ComboBreak(); g.sfx.Play("squeak"); g.AddNoise(6, t); g.partition.Judge(why); g.shake = Mathf.Max(g.shake, .06f);
             Regrow(); g.CountMiss();
         }
 

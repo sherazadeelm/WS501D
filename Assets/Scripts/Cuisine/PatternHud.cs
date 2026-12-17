@@ -26,7 +26,8 @@ namespace Cuisine
 
         // ---- dessins (faits une fois, gardés d'une scène à l'autre)
         static Sprite shellN, shellR, dropW, dropC, dropX, bodyIdle, bodyHeld, stepR, stepG, stepX, corner, tri, battery, scanline;
-        static Sprite[] reelF;
+        static Sprite[] reelF, starF, ringF, dullF;
+        static Sprite missX, missEarly, missLate;
 
         static readonly string[] DropArt = { "...#....", "...##...", "..####..", ".######.", ".#o#####", "#o######", "#o######", ".######.", "..ssss.." };
         static readonly string[] StepArt = { ".###.", "#####", "#####", "#####", ".###.", ".....", ".###.", "#####", ".###." };
@@ -38,6 +39,13 @@ namespace Cuisine
         RectTransform batteryRoot;
         readonly List<Image> ticks = new List<Image>();
         TextMeshProUGUI watch;
+
+        // résultat d'une frappe, dessiné sur la cible (à la place des mots PARFAIT, BIEN, COUIC…)
+        public enum Result { Perfect, Good, Dull, Early, Late, Miss }
+        const float FxTime = .45f;
+        Image fx;
+        Result fxKind;
+        float fxAt = -9;
 
         // une note à l'écran : la goutte (ou l'empreinte) et le filet d'une note longue
         class View { public Image head, body; }
@@ -84,6 +92,10 @@ namespace Cuisine
                 cells[i] = PixelArt.Img("Case", batteryRoot, null, White);
                 PixelArt.At(cells[i].rectTransform, 3 + i * 4, 2); PixelArt.Size(cells[i].rectTransform, 3, 3);
             }
+
+            fx = PixelArt.Img("Resultat", bar, starF[0], Color.white);
+            PixelArt.At(fx.rectTransform, Target - 15, DY + 17 - 14);
+            fx.gameObject.SetActive(false);
 
             // lignes de balayage par-dessus la cassette (une ligne sombre sur quatre)
             var scan = PixelArt.Img("Balayage", bar, scanline, Color.white);
@@ -133,6 +145,7 @@ namespace Cuisine
 
             double beat = (t - game.clock.T0) / game.Spb;
             Spin(beat);
+            ShowResult();
             if (steps) ShowSteps(ks, t, beat);
             else ShowPattern(e, t);
         }
@@ -192,6 +205,26 @@ namespace Cuisine
             Aim(next, true);
             double pre = ks.FromBeat - beat;
             Battery(pre > 0 ? 5 - Mathf.CeilToInt((float)pre) : -1, StepRed);
+        }
+
+        // ---------------- résultat d'une frappe ----------------
+        // éclat doré = parfait, anneau blanc = bien, anneau terne = ne compte pas (sang séché),
+        // croix orange = raté, avec une flèche ‹ trop tôt ou › trop tard
+        public void Judge(Result r) { fxKind = r; fxAt = Time.time; }
+
+        void ShowResult()
+        {
+            float a = (Time.time - fxAt) / FxTime;
+            fx.gameObject.SetActive(a >= 0 && a < 1);
+            if (a < 0 || a >= 1) return;
+            int f = Mathf.Min(2, (int)(a * 3));
+            var s = fxKind switch
+            {
+                Result.Perfect => starF[f], Result.Good => ringF[f], Result.Dull => dullF[f],
+                Result.Early => missEarly, Result.Late => missLate, _ => missX,
+            };
+            if (fx.sprite != s) fx.sprite = s;
+            fx.color = new Color(1, 1, 1, 1 - a * a);
         }
 
         // ---------------- pièces de la cassette ----------------
@@ -319,8 +352,61 @@ namespace Cuisine
             sc.Px(0, 3, new Color(0, 0, 0, .28f));
             scanline = sc.ToSprite("Balayage", true);
 
+            starF = new Sprite[3]; ringF = new Sprite[3]; dullF = new Sprite[3];
+            for (int f = 0; f < 3; f++)
+            {
+                int r = 5 + f * 4;
+                starF[f] = Star(r, CuisineArt.Hex(f == 0 ? "#fff1a8" : "#f2c94c"));
+                ringF[f] = Ring(r, CuisineArt.Hex("#f4f1e8"));
+                dullF[f] = Ring(r, CuisineArt.Hex("#8a6a60"));
+            }
+            missX = Miss(0); missEarly = Miss(-1); missLate = Miss(1);
+
             reelF = new Sprite[ReelFrames];
             for (int f = 0; f < ReelFrames; f++) reelF[f] = Reel(f / (float)ReelFrames * Mathf.PI * 2 / 3);
+        }
+
+        // les résultats : une image de 31×29 pixels centrée sur la cible (marge du décalage comprise)
+        static PixelArt.Painter FxPainter() => new PixelArt.Painter(31, 29);
+        const int FxC = 15, FyC = 14;
+
+        static Sprite Star(int r, Color c)
+        {
+            var p = FxPainter();
+            foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                for (int i = r - 3; i <= r; i++) p.Px(FxC + dx * i, FyC + dy * i, c);
+            foreach (var (dx, dy) in new[] { (1, 1), (-1, 1), (1, -1), (-1, -1) })
+                for (int i = r - 4; i <= r - 3; i++) p.Px(FxC + dx * i, FyC + dy * i, c);
+            p.Fringe();
+            return p.ToSprite("Parfait");
+        }
+
+        static Sprite Ring(int r, Color c)
+        {
+            var p = FxPainter();
+            for (int k = 0; k < 48; k++)
+            {
+                float an = k / 48f * Mathf.PI * 2;
+                p.Px(FxC + Mathf.RoundToInt(Mathf.Cos(an) * r), FyC + Mathf.RoundToInt(Mathf.Sin(an) * r * .8f), c);
+            }
+            p.Fringe();
+            return p.ToSprite("Bien");
+        }
+
+        // une croix ; side = −1 : flèche ‹ à gauche (trop tôt), 1 : flèche › à droite (trop tard)
+        static Sprite Miss(int side)
+        {
+            var p = FxPainter();
+            Color c = CuisineArt.Hex("#ff9a3c");
+            for (int i = -3; i <= 3; i++) { p.Px(FxC + i, FyC + i, c); p.Px(FxC + i, FyC - i, c); }
+            if (side != 0)
+                for (int i = 0; i < 3; i++)
+                {
+                    int x = FxC + side * (7 + i);
+                    p.Px(x, FyC - 2 + i, c); p.Px(x, FyC + 2 - i, c);
+                }
+            p.Fringe();
+            return p.ToSprite("Rate");
         }
 
         // boîtier de la cassette et bande (rouge pendant qu'il regarde)

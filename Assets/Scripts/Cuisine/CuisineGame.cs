@@ -53,6 +53,8 @@ namespace Cuisine
         public string patternSet = "kitchen";
         [Tooltip("Frotter en suivant le motif de chaque tache (décompte, gouttes, partition)")]
         public bool usePatterns = true;
+        // la cassette en bas de l'écran (construite au lancement) : les résultats des frappes s'y dessinent
+        [System.NonSerialized] public PatternHud partition;
         [Tooltip("Le bruit au maximum fait venir le tueur (décoché : le bruit plafonne, comme dans la salle de bain)")]
         public bool noiseCanKill = true;
         [Range(50, 100)] public float noiseCap = 100;
@@ -223,8 +225,8 @@ namespace Cuisine
             echo.game = this;
             if (!TryGetComponent(out steps)) steps = gameObject.AddComponent<KillerSteps>();
             steps.game = this;
-            if (!hud.TryGetComponent(out PatternHud ph)) ph = hud.gameObject.AddComponent<PatternHud>();
-            ph.Init(this);
+            if (!hud.TryGetComponent(out partition)) partition = hud.gameObject.AddComponent<PatternHud>();
+            partition.Init(this);
 
             soap.Init(controls);
             water = startWater;
@@ -470,7 +472,7 @@ namespace Cuisine
             if (steps.Active && director.WatchActive(t))
             {
                 if (steps.TryCover(t, out bool pf)) { Covered(pf, t); return; }
-                if (director.Watching(t) && !soap.Hidden && t >= bubbleUntil) director.Caught("TU AS FROTTÉ ENTRE " + steps.label);
+                if (director.Watching(t) && !soap.Hidden && t >= bubbleUntil) { partition.Judge(PatternHud.Result.Miss); director.Caught("TU AS FROTTÉ ENTRE " + steps.label); }
                 return;
             }
             if (director.Watching(t) && !soap.Hidden && t >= bubbleUntil) { director.Caught("TU AS FROTTÉ"); return; }
@@ -525,12 +527,13 @@ namespace Cuisine
         {
             sfx.Play(perfect ? "scrubPerfect" : "scrub", .3f);   // à peine audible sous son bruit
             var s = NearStain();
-            if (s == null || water < 8) { hud.Pop(perfect ? "EN RYTHME AVEC LUI · PARFAIT" : "EN RYTHME AVEC LUI", "#ff9a7a"); return; }
-            if (s.dried && !perfect) { hud.Pop("SANG SÉCHÉ : PARFAIT SEULEMENT", "#c46a5a"); return; }
+            partition.Judge(s != null && s.dried && !perfect ? PatternHud.Result.Dull : perfect ? PatternHud.Result.Perfect : PatternHud.Result.Good);
+            if (s == null || water < 8) return;
+            if (s.dried && !perfect) return;
             water = Mathf.Max(0, water - 4); AddDirt(dirtPerHit);
             s.hp -= s.max * (perfect ? .2f : .14f); s.lastHit = t;
             onBeat++; score += Mathf.RoundToInt((perfect ? 150 : 90) * Mult);
-            hud.Pop(perfect ? "COUVERT ! PARFAIT" : "COUVERT !", "#ff9a7a"); CountHit(perfect);
+            CountHit(perfect);
             fx.Burst(StainPos(s, .2f), perfect ? 12 : 7, "#ffb0a0");
             lightBoost = .5f;
             ComboUp(perfect);
