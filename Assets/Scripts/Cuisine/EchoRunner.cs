@@ -5,7 +5,8 @@ using UnityEngine;
 
 namespace Cuisine
 {
-    // Rythme à motifs (repris du proto web) : sur une tache, un court décompte (« PRÊT… 2, 1 »),
+    // Rythme à motifs (repris du proto web) : sur une tache, la première goutte attend au bout de la piste
+    // et le bouton de la borne clignote ; le joueur appuie pour lancer, puis un court décompte jusqu'à la mesure suivante,
     // puis le joueur frotte en suivant le motif de la tache. Les gouttes du robinet tombent pile sur chaque note
     // (guide sonore) et la partition s'affiche à l'écran (PatternHud). Tout le motif juste = tache nettoyée d'un coup ;
     // sinon on recommence une mesure plus tard. Chaque motif part sur le premier temps d'une mesure. Les notes longues se tiennent (bouton maintenu).
@@ -27,6 +28,10 @@ namespace Cuisine
         // part de PARFAIT dans la fenêtre (le reste est BIEN), et ce qu'enlève un BIEN par rapport à un PARFAIT
         public const float PerfectPart = .42f, GoodDamage = .5f;
         [HideInInspector] public bool done;
+        // prêt : le savon est sur la tache, le motif attend que le joueur appuie pour partir
+        [HideInInspector] public bool Armed;
+        double armedAt;
+        public double ArmedAt => armedAt;
         public readonly List<NoteState> notes = new List<NoteState>();
 
         public bool Active => stain != null;
@@ -46,12 +51,13 @@ namespace Cuisine
             var near = g.NearStain();
             if (stain == null)
             {
-                if (near != null && g.water >= 8 && !g.director.WatchActive(t) && g.alertUntil == 0) Begin(near, t, null);
+                if (near != null && g.water >= 8 && !g.director.WatchActive(t) && g.alertUntil == 0) Arm(near, t);
                 return;
             }
             // on s'éloigne, la tache est propre, ou il regarde : la phrase s'arrête
             if (stain.done || Mathf.Abs(g.soap.X - stain.X) > 2.2f || Mathf.Abs(g.soap.Y - stain.Y) > .6f
                 || g.director.WatchActive(t) || g.alertUntil > 0) { Stop(); return; }
+            if (Armed) return;   // rien ne défile tant qu'on n'a pas appuyé
 
             double w = W;
             foreach (var s in notes)
@@ -84,18 +90,18 @@ namespace Cuisine
             double endT = T0 + (n0 + 4) * Spb;
             if (done && t > endT - Spb * .2)
             {
-                // on enchaîne : une mesure de pause, puis le motif recommence sur la mesure suivante
-                var st = stain; double nx = n0 + 8;
+                // passage fini : on se remet en attente, il faut appuyer pour relancer
+                var st = stain;
                 Stop();
-                if (!st.done && g.water >= 8 && g.NearStain() == st && !g.director.WatchActive(t)) Begin(st, t, nx);
+                if (!st.done && g.water >= 8 && g.NearStain() == st && !g.director.WatchActive(t)) Arm(st, t);
             }
         }
 
-        void Begin(Stain s, double t, double? force)
+        // le savon arrive sur la tache : le motif est choisi et attend l'appui
+        void Arm(Stain s, double t)
         {
             var g = game;
-            double p = (t - T0) / Spb;
-            stain = s; done = false; hpAtStart = s.hp;
+            stain = s; done = false; Armed = true; armedAt = t;
             pattern = StainPatterns.Get(s.pattern);
             // le motif se complique quand le combo est haut (pas sur la grande flaque ni le sang séché)
             int level = s.final || s.dried ? 0 : g.combo >= g.hardCombo2 ? 2 : g.combo >= g.hardCombo1 ? 1 : 0;
@@ -103,10 +109,19 @@ namespace Cuisine
             {
                 pattern = StainPatterns.Harden(pattern, level, g.rng);
             }
-            // le motif commence toujours sur le premier temps d'une mesure, comme les accords de la musique
-            n0 = force ?? Math.Ceiling((p + 2.2) / 4) * 4;
             notes.Clear();
             foreach (var n in pattern.notes) notes.Add(new NoteState { n = n });
+        }
+
+        // l'appui qui lance : le motif part sur le premier temps de la mesure suivante (au moins 2 temps de décompte),
+        // comme les accords de la musique
+        void Launch(double t)
+        {
+            var g = game; var s = stain;
+            Armed = false; hpAtStart = s.hp;
+            double p = (t - T0) / Spb;
+            n0 = Math.Ceiling((p + 2) / 4) * 4;
+            g.sfx.Play("click");
             // décompte : un « tic » par temps jusqu'à la première note (le dernier plus aigu)
             for (double b = Math.Ceiling(p + .1); b < n0; b++) g.sfx.ScheduleSfx(b >= n0 - 1 ? "tickHi" : "tickLo", T0 + b * Spb, .9f);
             // gouttes du robinet : pile sur chaque note
@@ -126,6 +141,7 @@ namespace Cuisine
         // éclat de la tache : saute sur chaque note du motif (et pendant le décompte, sur chaque temps)
         public float NotePulse(double t)
         {
+            if (Armed) return 0;
             float best = 0;
             double b = BeatIn(t);
             if (b < 0) return Mathf.Max(0, 1 - (float)((b % 1 + 1) % 1) * 4);
@@ -141,6 +157,7 @@ namespace Cuisine
         // cercle qui se resserre : 1 pile sur la prochaine note à frotter (ou le prochain temps du décompte), 0 un temps avant
         public float NextNoteApproach(double t)
         {
+            if (Armed) return -1;
             double b = BeatIn(t);
             if (b < 0) return (float)((b % 1 + 1) % 1);
             double best = double.MaxValue;
@@ -155,13 +172,14 @@ namespace Cuisine
         }
 
         // les gouttes et le décompte déjà programmés sont annulés (les notes d'un motif fini ont toutes déjà sonné)
-        public void Stop() { stain = null; notes.Clear(); if (game && game.sfx) game.sfx.CancelScheduledSfx(); }
+        public void Stop() { stain = null; Armed = false; notes.Clear(); if (game && game.sfx) game.sfx.CancelScheduledSfx(); }
 
         // ---------------- appuis ----------------
         public void Press(double t)
         {
             var g = game;
             double w = W;
+            if (Armed) { Launch(t); return; }
             if (t < StartTime - w) return;   // pendant le décompte (la pile se remplit) : rien ne compte
             NoteState best = null; double bd = 1e9;
             foreach (var s in notes)
@@ -187,7 +205,7 @@ namespace Cuisine
 
         public void Release(double t)
         {
-            if (stain == null) return;
+            if (stain == null || Armed) return;
             double w = W;
             foreach (var s in notes)
                 if (s.held && !s.judged && t < NoteTime(s) + s.n.h * Spb - w * 1.2) { s.held = false; Miss(s, PatternHud.Result.Early, t); }

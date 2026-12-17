@@ -85,8 +85,8 @@ namespace Cuisine
                 cellShadows[i] = PixelArt.Img("CaseOmbre", bar, null, ShadowC);
                 cells[i] = PixelArt.Img("Case", bar, null, White);
                 float x = Target - 8 + i * 4;
-                PixelArt.At(cellShadows[i].rectTransform, x + 1, 2); PixelArt.Size(cellShadows[i].rectTransform, 3, 3);
-                PixelArt.At(cells[i].rectTransform, x, 1); PixelArt.Size(cells[i].rectTransform, 3, 3);
+                PixelArt.At(cellShadows[i].rectTransform, x + 1, TY0 - 9); PixelArt.Size(cellShadows[i].rectTransform, 3, 3);
+                PixelArt.At(cells[i].rectTransform, x, TY0 - 10); PixelArt.Size(cells[i].rectTransform, 3, 3);   // juste au-dessus du triangle
             }
 
             fx = PixelArt.Img("Resultat", bar, starF[0], Color.white);
@@ -148,6 +148,7 @@ namespace Cuisine
         void ShowPattern(EchoRunner e, double t)
         {
             Use(e.notes.Count);
+            if (e.Armed) { ShowArmed(e); return; }
             double b = e.BeatIn(t), w = e.Window;
 
             bool press = false;
@@ -176,6 +177,22 @@ namespace Cuisine
             }
             Countdown(b < 0 ? 5 - Mathf.CeilToInt((float)-b) : -1, White);
             ShowCoach(coaching && b >= -.25, press);
+        }
+
+        // en attente sur la tache : la première goutte est posée au bout de la piste, le bouton clignote à gauche du trait
+        void ShowArmed(EchoRunner e)
+        {
+            for (int i = 0; i < views.Count; i++)
+            {
+                Hide(views[i]);
+                if (i == 0 && e.notes.Count > 0) Head(views[i], T1X - 14, drop, 8, false, 1);
+            }
+            Countdown(-1, White);
+            bool on = Mathf.FloorToInt(Time.time * 3) % 2 == 0;
+            coachText.text = Pad.Button(Pad.ScrubButton);
+            float x = (Target - LW / 2f) * PixelArt.P - 120;
+            coachText.rectTransform.anchoredPosition = new Vector2(x, BottomY - 6);
+            coachText.color = on ? Gold : White;
         }
 
         // ---------------- ses pas, pendant qu'il regarde ----------------

@@ -364,7 +364,9 @@ namespace Cuisine
                     echo.Release(exactInputTiming ? t - age : t);
                 }
                 // pilote automatique (tournage de la bande-annonce) : frappe pile sur chaque note du motif
-                if ((TrailerFlags.Auto || DemoMode.Active) && echo.Active)
+                // (la démo lance le motif un temps et demi après être arrivée sur la tache, pour qu'on voie l'attente)
+                if ((TrailerFlags.Auto || DemoMode.Active) && echo.Armed && t > echo.ArmedAt + Spb * 1.5) echo.Press(t);
+                if ((TrailerFlags.Auto || DemoMode.Active) && echo.Active && !echo.Armed)
                     foreach (var sl in echo.notes.ToArray())
                         if (!sl.judged && !sl.held && t >= echo.NoteTime(sl)) echo.Press(echo.NoteTime(sl));
                 // … et pendant qu'il regarde, il frotte pile sur ses pas
