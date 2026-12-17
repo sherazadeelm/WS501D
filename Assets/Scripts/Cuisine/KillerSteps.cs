@@ -68,7 +68,7 @@ namespace Cuisine
                 // de plus en plus fort, puis il s'éloigne
                 float k = (float)((s.beat - from) / System.Math.Max(1, until - from));
                 env = .45f + .55f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(k));
-                game.sfx.ScheduleSfx(sound, at, env);
+                game.sfx.ScheduleSfx(sound, at, env, sound == "step" ? Mathf.Lerp(-.75f, .75f, k) : 0);
             }
         }
 

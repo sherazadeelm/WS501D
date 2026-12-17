@@ -33,7 +33,7 @@ namespace Cuisine.EditorTools
             var s = report.summary;
             // fichiers demandés par Anatidae à côté de index.html (Unity ne recopie pas toujours les images du gabarit)
             if (s.result == BuildResult.Succeeded)
-                foreach (var f in new[] { "info.json", "thumbnail.png" })
+                foreach (var f in new[] { "info.json", "thumbnail.png", "chargement.png" })
                 {
                     var src = Path.Combine(Application.dataPath, "WebGLTemplates", "Borne", f);
                     if (File.Exists(src)) File.Copy(src, Path.Combine(full, f), true);

@@ -82,18 +82,18 @@ namespace Cuisine.EditorTools
 
             // ---- jeu : taches (de gauche à droite), flaques, objets fragiles
             var gameplay = new GameObject("Gameplay").transform;
-            Stain S(float x, float y, float hp, string col, Stain.Mount m = Stain.Mount.Floor, float lift = 0, float dz = .05f)
+            Stain S(float x, float y, float hp, string col, Stain.Mount m = Stain.Mount.Floor, float lift = 0, float dz = .05f, int look = -1)
             {
                 var st = KitchenBuilder.MakeStain(gameplay, x, y, hp, col, false);
-                st.mount = m; st.lift = lift; st.drawZ = dz; st.tilt = 90;      // à plat sur le sol, comme dans le prototype
+                st.mount = m; st.lift = lift; st.drawZ = dz; st.tilt = 90; st.drawing = look;      // à plat sur le sol, comme dans le prototype
                 return st;
             }
-            S(4.3f, 2.29f, 2, "#7a1121", Stain.Mount.Face, .3f, .05f);   // au-dessus de la petite étagère : flaque → porte-serviettes → étagère
-            S(4.9f, 0, 2, "#6a0f1d", Stain.Mount.Face, .85f, .05f);       // sur la grande serviette, frottée depuis le sol
-            S(7.2f, 0, 2, "#7a1121", Stain.Mount.Face, .9f, .05f);        // sur la porte de l'armoire, depuis le sol
-            S(7.62f, 3.34f, 2, "#5f7d12");                               // sur le dessus de l'armoire : barre → étagère → armoire
-            S(13.6f, 0, 3, "#7a1121", Stain.Mount.Face, .45f, .05f);     // sur la face avant de la baignoire : on passe devant
-            S(18.43f, 1.85f, 2, "#9a0f1c", Stain.Mount.Face, -.5f, .05f); // sur la face de la clim, debout dessus (baignoire → clim)
+            S(4.3f, 2.29f, 2, "#7a1121", Stain.Mount.Face, .3f, .05f, 3);   // au-dessus de la petite étagère : flaque → porte-serviettes → étagère
+            S(4.9f, 0, 2, "#6a0f1d", Stain.Mount.Face, .85f, .05f, 2);       // sur la grande serviette, frottée depuis le sol
+            S(7.2f, 0, 2, "#7a1121", Stain.Mount.Face, .9f, .05f, 3);        // sur la porte de l'armoire, depuis le sol
+            S(7.62f, 3.34f, 2, "#5f7d12", Stain.Mount.Face, -.42f, .05f, 1);                               // sur le dessus de l'armoire : barre → étagère → armoire
+            S(13.6f, 0, 3, "#7a1121", Stain.Mount.Face, .53f, .05f, 1);     // sur la face avant de la baignoire : on passe devant
+            S(18.43f, 1.85f, 2, "#9a0f1c", Stain.Mount.Face, -.5f, .05f, 0); // sur la face de la clim, debout dessus (baignoire → clim)
             KitchenBuilder.MakeWater(gameplay, 1.0f, 0);                 // départ : savon sec, la flaque est juste là
             KitchenBuilder.MakeWater(gameplay, 15.2f, .95f);             // dans la baignoire
             KitchenBuilder.MakeBottle(gameplay, 8.45f, 3.34f);           // sur l'armoire

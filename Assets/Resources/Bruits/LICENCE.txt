@@ -1,0 +1,3 @@
+Pas, poignées et chocs de porte, canalisations (pipes) : d'après « RPG Audio » de Kenney (kenney.nl), licence CC0 1.0 (domaine public).
+Grincements de porte : d'après « Dreadful jarring of dis.ogg », Wikimedia Commons, domaine public.
+Les fichiers .bytes sont des WAV (22 kHz, mono, 16 bits), lus par ProcSfx : ainsi ils tombent pile sur le temps dans le navigateur.

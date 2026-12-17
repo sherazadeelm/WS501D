@@ -17,7 +17,9 @@ namespace Cuisine
         public float idleSeconds = 60f;
 
         InputAction quit, move, jump, crouch;
-        float lastInput;
+        static float lastInput;
+        // la prochaine scène garde le compte des secondes sans action (la démo recharge la pièce toute seule)
+        public static bool KeepIdle;
         bool leaving;
         System.IDisposable anyButton;
 
@@ -32,7 +34,8 @@ namespace Cuisine
             move = map.FindAction("Move", true);
             jump = map.FindAction("Jump", true); crouch = map.FindAction("Crouch", true);
             map.Enable();
-            lastInput = Time.unscaledTime;
+            if (!KeepIdle) lastInput = Time.unscaledTime;
+            KeepIdle = false;
             // n'importe quel bouton (clavier, manette, stick d'arcade) remet le compteur à zéro ;
             // onAnyButtonPress ignore le bruit des axes analogiques
             anyButton = InputSystem.onAnyButtonPress.Call(_ => lastInput = Time.unscaledTime);

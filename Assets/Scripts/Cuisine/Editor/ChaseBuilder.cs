@@ -21,6 +21,34 @@ namespace Cuisine.EditorTools
         const string Gen = "Assets/Poursuite Generated";
         const string Art = "Assets/Art/Poursuite";
 
+        // Le monstre de Blender qui court : 12 images du cycle de course, puis une image debout, rendues depuis
+        // jumpscare_monstre.blend (TUE_Course.png). Remplace l'image peinte, dans la poursuite seulement.
+        public static void UseRunner(Transform killer)
+        {
+            const string path = "Assets/Art/Tueur/TUE_Course.png";
+            const float height = 3.9f;                       // il touche presque le plafond (4 m)
+            AssetDatabase.ImportAsset(path);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+            ti.textureType = TextureImporterType.Default; ti.alphaIsTransparency = true; ti.npotScale = TextureImporterNPOTScale.None;
+            ti.wrapMode = TextureWrapMode.Clamp; ti.maxTextureSize = 4096; ti.filterMode = FilterMode.Bilinear;
+            // de loin, des versions réduites de l'image, qui gardent l'épaisseur du cou et des jambes
+            ti.mipmapEnabled = true; ti.mipMapsPreserveCoverage = true; ti.alphaTestReferenceValue = .3f;
+            ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            ti.SaveAndReimport();
+            var tex = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            var rig = killer.GetComponent<KillerRig>();
+            var old = KitchenBuilder.GenDir; KitchenBuilder.GenDir = Gen;
+            rig.spriteRenderer.sharedMaterial = KitchenBuilder.SaveMat("MonstreCourse", CuisineArt.Unlit(Color.white).WithTex(tex).Cutout(.3f));
+            KitchenBuilder.GenDir = old;
+            killer.localScale = Vector3.one;
+            rig.frames = 12; rig.runSheet = true; rig.stride = 3; rig.jitter = .5f; rig.tint = Color.white;
+            rig.sprite.localPosition = new Vector3(0, height / 2, 0);
+            rig.sprite.localScale = new Vector3(height * tex.width / 13f / tex.height, height, 1);
+            if (rig.eyeGlow) rig.eyeGlow.gameObject.SetActive(false);   // il a les yeux noirs
+            rig.eyeGlow = null;
+            EditorUtility.SetDirty(rig);
+        }
+
         [MenuItem("Cuisine/Construire la scène Proto_Poursuite")]
         public static void Build()
         {
@@ -111,8 +139,7 @@ namespace Cuisine.EditorTools
 
             // ---- le tueur, et sa lumière rouge
             var killer = KitchenBuilder.BuildKiller(out _);
-            killer.localScale = Vector3.one * .78f;          // plafond à 4 m : il se tient juste dessous
-            killer.GetComponent<KillerRig>().tint = new Color(.82f, .64f, .62f);   // éclairé par sa lumière rouge
+            UseRunner(killer);
             var kl = new GameObject("LumiereTueur").AddComponent<Light>();
             kl.type = LightType.Point; kl.color = CuisineArt.Hex("#ff2a20"); kl.intensity = 1; kl.range = 7;
             kl.lightmapBakeType = LightmapBakeType.Realtime; kl.shadows = LightShadows.None;

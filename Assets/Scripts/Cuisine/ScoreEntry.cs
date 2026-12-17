@@ -168,7 +168,7 @@ namespace Cuisine
             {
                 bool me = list[i].name == name;
                 string line = $"{i + 1,2}.  {list[i].name,-4}  {OsdKit.Counter(list[i].score)}";
-                sb.AppendLine(me ? $"<color=#f2c94c>{Pad.Play} {line}</color>" : "   " + line);
+                sb.AppendLine(me ? $"<color=#f1eeea>{Pad.Play} {line}</color>" : "   " + line);
             }
             boardText.text = sb.ToString();
             boardText.gameObject.SetActive(true);
@@ -214,7 +214,7 @@ namespace Cuisine
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             if (font) t.font = font;
             t.fontSize = fs; t.color = c; t.alignment = TextAlignmentOptions.Center; t.text = text;
-            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false; t.characterSpacing = 4;
+            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false; t.characterSpacing = 0;
             return t;
         }
     }

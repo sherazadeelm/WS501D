@@ -10,8 +10,8 @@ namespace Cuisine
     public static class OsdKit
     {
         // une couleur = un sens
-        public static readonly Color White = CuisineArt.Hex("#f4f1e8"), Grey = CuisineArt.Hex("#b3a99d"), Gold = CuisineArt.Hex("#f2c94c"),
-                                     Red = CuisineArt.Hex("#ff3b4e"), Orange = CuisineArt.Hex("#ff9a3c"), Cyan = CuisineArt.Hex("#6fdcff"),
+        public static readonly Color White = CuisineArt.Hex("#f4f1e8"), Grey = CuisineArt.Hex("#b3a99d"), Gold = CuisineArt.Hex("#f1eeea"),
+                                     Red = CuisineArt.Hex("#e23b33"), Orange = CuisineArt.Hex("#ff9a3c"), Cyan = CuisineArt.Hex("#6fdcff"),
                                      NoteIdle = new Color(1, 1, 1, .5f), SegOff = new Color(1, 1, 1, .12f);
 
         // score en compteur de bande : « 001 500 »

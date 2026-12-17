@@ -59,6 +59,7 @@ namespace Cuisine
                 beatSfxAt.Add(0);
             }
             BuildSfx();
+            LoadReal();
             if (diagnostics) Debug.Log($"[Audio] {clips.Count} sons générés en {sw.ElapsedMilliseconds} ms · {sr} Hz · dspTime={AudioSettings.dspTime:0.000}");
         }
 
@@ -76,7 +77,59 @@ namespace Cuisine
         // ---------------- lecture ----------------
         public void Play(string name, float vol = 1f)
         {
-            if (clips.TryGetValue(name, out var c)) { sfxSrc.PlayOneShot(c, vol); playedCount++; }
+            var c = Pick(name);
+            if (!c) return;
+            sfxSrc.PlayOneShot(c, vol); playedCount++;
+            if (diagnostics && real.ContainsKey(name)) Debug.Log("[Audio] bruit " + c.name);
+        }
+
+        // placé à gauche (-1) ou à droite (1) : ses pas traversent la maison
+        readonly AudioSource[] panPool = new AudioSource[3];
+        int panNext;
+        public void PlayPan(string name, float vol, float pan)
+        {
+            var c = Pick(name);
+            if (!c) return;
+            var src = panPool[panNext];
+            if (!src) { src = panPool[panNext] = gameObject.AddComponent<AudioSource>(); src.playOnAwake = false; }
+            panNext = (panNext + 1) % panPool.Length;
+            src.Stop(); src.clip = c; src.panStereo = Mathf.Clamp(pan, -1, 1); src.volume = masterVolume * sfxVolume * vol;
+            src.Play(); playedCount++;
+            if (diagnostics) Debug.Log("[Audio] bruit " + c.name + " à " + pan.ToString("0.0"));
+        }
+
+        // ---------------- vrais bruits (Resources/Bruits) ----------------
+        // Pas et portes enregistrés, plusieurs versions par nom (step_0, step_1…), tirées sans répéter la dernière.
+        // Ils remplacent le son généré du même nom.
+        readonly Dictionary<string, List<AudioClip>> real = new Dictionary<string, List<AudioClip>>();
+        readonly Dictionary<string, int> lastReal = new Dictionary<string, int>();
+
+        AudioClip Pick(string name)
+        {
+            if (!real.TryGetValue(name, out var v)) return clips.TryGetValue(name, out var c) ? c : null;
+            int i = rnd.Next(v.Count);
+            if (v.Count > 1 && lastReal.TryGetValue(name, out int l) && i == l) i = (i + 1) % v.Count;
+            lastReal[name] = i;
+            return v[i];
+        }
+
+        void LoadReal()
+        {
+            foreach (var t in Resources.LoadAll<TextAsset>("Bruits"))
+            {
+                int u = t.name.LastIndexOf('_');
+                if (u < 0) continue;   // la licence
+                // WAV mono 16 bits, en-tête de 44 octets
+                var d = t.bytes;
+                int rate = BitConverter.ToInt32(d, 24);
+                var b = new float[(d.Length - 44) / 2];
+                for (int i = 0; i < b.Length; i++) b[i] = BitConverter.ToInt16(d, 44 + i * 2) / 32768f;
+                var c = AudioClip.Create(t.name, b.Length, 1, rate, false);
+                c.SetData(b, 0);
+                string key = t.name.Substring(0, u);
+                if (!real.TryGetValue(key, out var v)) real[key] = v = new List<AudioClip>();
+                v.Add(c);
+            }
         }
 
         public void PlayVariant(string name, int i)
@@ -100,16 +153,18 @@ namespace Cuisine
         }
 
         // Effet calé sur l'horloge audio (gouttes du robinet, décompte) : il tombe pile sur le temps voulu.
-        public void ScheduleSfx(string name, double dsp, float vol = 1f)
+        public void ScheduleSfx(string name, double dsp, float vol = 1f, float pan = 0)
         {
             if (AudioClock.Silent) return;
-            if (!clips.TryGetValue(name, out var c)) return;
+            var c = Pick(name);
+            if (!c) return;
             var s = beatSfxPool[beatSfxNext];
             beatSfxAt[beatSfxNext] = dsp;
             beatSfxNext = (beatSfxNext + 1) % beatSfxPool.Count;
             s.Stop();
             s.clip = c;
             s.volume = masterVolume * sfxVolume * vol;
+            s.panStereo = pan;
             s.PlayScheduled(dsp);
             scheduledCount++;
         }

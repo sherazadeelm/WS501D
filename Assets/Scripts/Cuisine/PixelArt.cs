@@ -11,7 +11,6 @@ namespace Cuisine
     {
         // un pixel rétro = 4 px de l'écran 1920×1080
         public const int P = 4;
-        static readonly Color FringeL = new Color(1f, .16f, .27f, .45f), FringeR = new Color(.24f, .82f, 1f, .45f);
 
         // une image à peindre, origine en haut à gauche (comme sur la maquette)
         public class Painter
@@ -31,19 +30,6 @@ namespace Cuisine
                 for (int j = 0; j < rows.Length; j++)
                     for (int i = 0; i < rows[j].Length; i++)
                         if (pal.TryGetValue(rows[j][i], out var c)) Px(x + i, y + j, c);
-            }
-
-            // rouge à gauche, cyan à droite de chaque pixel plein qui touche le vide
-            public void Fringe()
-            {
-                var src = (Color[])px.Clone();
-                for (int y = 0; y < H; y++)
-                    for (int x = 0; x < W; x++)
-                    {
-                        if (src[I(x, y)].a < .5f) continue;
-                        if (x > 0 && src[I(x - 1, y)].a < .05f && Get(x - 1, y).a < .05f) Px(x - 1, y, FringeL);
-                        if (x < W - 1 && src[I(x + 1, y)].a < .05f && Get(x + 1, y).a < .05f) Px(x + 1, y, FringeR);
-                    }
             }
 
             // ombre noire d'un pixel en bas à droite de chaque pixel plein : lisible sur n'importe quel décor
@@ -77,7 +63,7 @@ namespace Cuisine
             int m = fringe ? 1 : 0;
             var p = new Painter(rows[0].Length + 2 * m, rows.Length);
             p.Rows(rows, m, 0, pal);
-            if (fringe) p.Fringe();
+            if (fringe) p.Shadow();
             return p.ToSprite(name);
         }
 

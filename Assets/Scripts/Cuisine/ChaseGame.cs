@@ -124,17 +124,13 @@ namespace Cuisine
             arms = killer ? killer.GetComponentsInChildren<Transform>(true).Where(c => c.name == "Bras").ToArray() : new Transform[0];
             if (killer) killer.gameObject.SetActive(true);
             // taches des séries : la même éclaboussure de sang rouge foncé que dans les pièces
-            var blood = Resources.Load<Texture2D>("Taches/tache_sang");
+            var blood = Stain.Blood(false, 0);
             if (blood && stainMat)
-            {
-                stainMat = new Material(stainMat);
-                stainMat.SetTexture("_BaseMap", blood); stainMat.mainTexture = blood;
-                stainMat.SetColor("_BaseColor", Color.white);
-                if (stainMat.HasProperty("_Cutoff")) stainMat.SetFloat("_Cutoff", .3f);
-                stainMat.SetColor("_EmissionColor", CuisineArt.Hex("#3a0507"));
-            }
+                stainMat = Stain.BloodMaterial(blood);
+            if (ringMat) { ringMat = new Material(ringMat); var rw = OsdKit.White; rw.a = ringMat.GetColor("_BaseColor").a; ringMat.SetColor("_BaseColor", rw); }
             BuildCorridor();
 
+            if (beatRing) { var bc = OsdKit.White; bc.a = beatRing.material.GetColor("_BaseColor").a; beatRing.material.SetColor("_BaseColor", bc); }
             hud.Build(this);
             sfx.BuildMusic(Spb);
             phase = Phase.Wait;
@@ -169,6 +165,7 @@ namespace Cuisine
             fr.sfx = sfx; fr.active = () => phase == Phase.Run;
             fr.firstDelay = 9; fr.minGap = 6; fr.maxGap = 11; fr.glitchChance = .08f;
             fr.pool = new[] { "whisper", "scratch", "groan", "heart", "boom" };
+            Frissons.House(gameObject, sfx, () => phase == Phase.Run, false);   // ses pas à lui s'entendent déjà
             // les commandes en une rangée de pictos : esquiver, sauter, glisser, frotter, se retourner
             hud.Banner("", Pad.LeftRight + "    " + Pad.Up + "    " + Pad.Down + "    " + Pad.Scrub + "    " + Pad.Look, 4.2f, "#ff4040");
         }
@@ -240,7 +237,7 @@ namespace Cuisine
         Obs StainObs(Transform root, float kk, float lx)
         {
             var o = new Obs { type = "stain", k = kk, x = lx, z = kk * metersPerBeat };   // k : temps (demi-temps possibles)
-            o.objs.Add(Quad(root, "Tache (série)", new Vector3(lx, .03f, o.z), 1.7f, stainMat));
+            o.objs.Add(Quad(root, "Tache (série)", new Vector3(lx, .03f, o.z), 2.3f, stainMat));
             var rg = Quad(root, "Anneau", new Vector3(lx, .04f, o.z), 1.9f, ringMat);
             o.ring = rg.transform; o.objs.Add(rg);
             obs.Add(o);
@@ -325,7 +322,7 @@ namespace Cuisine
             bump = n % 4 == 0 ? .06f : .03f;
             if (n < 0 && n >= -3) { hud.BigText((-n).ToString(), "#ffffff"); sfx.Play("tickLo"); }
             if (n == 0) { hud.BigText("COURS !", "#ff4040"); sfx.Play("tickHi"); }
-            if (n >= 0) { kd = Mathf.Min(8, kd + killerGain); if (kd < 4 && n % 2 == 0) sfx.Play("step"); }
+            if (n >= 0) { kd = Mathf.Min(8, kd + killerGain); if (n % 2 == 0) sfx.Play("step", Mathf.Lerp(1, .3f, kd / 8)); }   // il court derrière : plus il est près, plus c'est fort
             // décompte de la série qui arrive : deux « tic » avant la première tache
             foreach (var r in runs) if (n == r.k0 - 2 || n == r.k0 - 1) sfx.Play(n == r.k0 - 1 ? "tickHi" : "tickLo", .8f);
         }
@@ -357,7 +354,7 @@ namespace Cuisine
                     case "high": if (sliding) Dodge("GLISSE", 80); else Hurt("AÏE"); break;
                     case "left": if (x > .9f) score += 50; else Hurt("AÏE"); break;
                     case "right": if (x < -.9f) score += 50; else Hurt("AÏE"); break;
-                    case "doors": if (Mathf.Abs(x - o.good) < .95f) Dodge("BONNE PORTE", 200); else Hurt("MAUVAISE PORTE"); break;
+                    case "doors": if (Mathf.Abs(x - o.good) < .95f) { Dodge("BONNE PORTE", 200); sfx.Play("door"); } else Hurt("MAUVAISE PORTE"); break;
                     case "water":
                         if (Mathf.Abs(x - o.x) < 1.2f) { water = Mathf.Min(100, water + 45); sfx.Play("glug"); hud.Pop("+ EAU", "#5bb8ff"); Hide(o); }
                         break;
@@ -406,7 +403,7 @@ namespace Cuisine
             return Mathf.Clamp((want - x) * 2.5f, -1, 1);
         }
 
-        void Dodge(string msg, int pts) { score += Mathf.RoundToInt(pts * Mult); ComboUp(); hud.Pop(msg, msg == "BONNE PORTE" ? "#f2c94c" : "#bfe3ff"); }
+        void Dodge(string msg, int pts) { score += Mathf.RoundToInt(pts * Mult); ComboUp(); hud.Pop(msg, msg == "BONNE PORTE" ? "#f1eeea" : "#f1eeea"); }
 
         void Hurt(string msg)
         {
@@ -432,7 +429,7 @@ namespace Cuisine
             onBeat++; cleaned++; score += Mathf.RoundToInt(150 * Mult);
             int i = best.run != null ? best.run.notes.IndexOf(best) : 0;
             sfx.Play("scrubPerfect"); sfx.Play("note" + (i % 6), .9f);
-            hud.Pop(best.run != null ? $"{i + 1} / {best.run.notes.Count}" : "NETTOYÉ", "#f2c94c");
+            hud.Pop(best.run != null ? $"{i + 1} / {best.run.notes.Count}" : "NETTOYÉ", "#f1eeea");
             fx.Burst(new Vector3(best.x, .3f, best.z), 16, "#ffffff");
             lightBoost = 1.2f; fovKick = Mathf.Max(fovKick, 2.5f);
             ComboUp();
@@ -459,7 +456,7 @@ namespace Cuisine
             {
                 int bonus = Mathf.RoundToInt(120 * run.notes.Count * Mult);
                 score += bonus; kd = Mathf.Min(9, kd + 1.5f);
-                hud.Pop($"+{bonus}", "#f2c94c");   // il recule : ça se voit
+                hud.Pop($"+{bonus}", "#f1eeea");   // il recule : ça se voit
                 sfx.Play("comboUp"); fovKick = 8; lightBoost = 2;
             }
             else hud.Pop($"{run.hits} / {run.notes.Count}", "#ff9a3c");
@@ -480,7 +477,7 @@ namespace Cuisine
             return "";
         }
 
-        void ComboUp() { combo++; maxCombo = Mathf.Max(maxCombo, combo); if (combo % 10 == 0) hud.BigText("COMBO ×" + combo, "#f2c94c"); }
+        void ComboUp() { combo++; maxCombo = Mathf.Max(maxCombo, combo); if (combo % 10 == 0) hud.BigText("COMBO ×" + combo, "#f1eeea"); }
         void ComboBreak() { combo = 0; }
 
         // ---------------- image : savon, tueur, caméra ----------------
@@ -532,9 +529,9 @@ namespace Cuisine
             if (killer)
             {
                 float kph = (float)p, s = Mathf.Sin(kph * Mathf.PI), kb = Mathf.Abs(s);
-                killer.position = new Vector3(x * .6f + s * .12f, kb * .18f, sp.z - kd);
-                killer.rotation = Quaternion.Euler(-12, 180 + s * 3.5f, s * 4f);   // penché en avant, vers le savon
-                // bras et jambes : KillerRig (il les anime d'après sa vitesse)
+                // la course (bras, jambes, corps qui monte et descend) est dans les images du monstre : KillerRig
+                killer.position = new Vector3(x * .6f, 0, sp.z - kd);
+                killer.rotation = Quaternion.Euler(0, 180, 0);
                 if (killerLight)
                 {
                     killerLight.intensity = Mathf.Clamp(1.6f - kd * .15f, 0, 1.6f) + lookK * 1.4f;
@@ -575,8 +572,8 @@ namespace Cuisine
                     camPos = Vector3.Lerp(camPos, back, e);
                     float ang = e * Mathf.PI;
                     target = new Vector3(target.x + (x * .4f - target.x) * e + Mathf.Sin(ang) * 2.5f, target.y + (1.9f - target.y) * e, sp.z + Mathf.Cos(ang) * 9);
-                    roll *= 1 - e; run += e * 4;
-                    if (lookK > .5f && !lookScared && kd < 4) { lookScared = true; Screamer.Play(Screamer.Kind.Face, .55f, .8f); shake = Mathf.Max(shake, .2f); }
+                    roll *= 1 - e; run = Mathf.Lerp(run, -12, e);   // vue resserrée : il paraît plus grand
+                    if (lookK > .5f && !lookScared && kd < 4) { lookScared = true; Screamer.Play(Screamer.Kind.Glitch, .4f, .8f); sfx.Play("screamer", .8f); shake = Mathf.Max(shake, .2f); }
                 }
                 if (lookK < .1f) lookScared = false;
                 // en se retournant, on cache ce qui est juste derrière la caméra
@@ -603,7 +600,7 @@ namespace Cuisine
             phase = Phase.Over;
             overAt = clock.Now;
             sfx.StopMusic();
-            sfx.Play(win ? "win" : "caught");
+            if (win) { sfx.Play("win"); sfx.Play("doorOpen", .8f); }
             if (win) score += 5000;
             score += Mathf.RoundToInt(dist) * 10;
             if (score > best) { best = score; PlayerPrefs.SetInt("cuisine-best", best); PlayerPrefs.Save(); }
@@ -618,10 +615,10 @@ namespace Cuisine
                 ("Meilleur score", best.ToString("N0", fr)),
             };
             won = win;
-            if (!win) Screamer.Play(Screamer.Kind.Face, 1.1f);
+            if (!win) Screamer.Play(Screamer.Kind.Catch);   // l'animation, puis l'écran de fin
             hud.SetAgainLabel(win && Night.Endless ? "NUIT SUIVANTE" : "REJOUER");
             hud.ShowEnd(win ? "TU T'ES ÉCHAPPÉ" : "IL T'A ATTRAPÉ",
-                win ? (Night.Endless ? "… pour cette nuit. Il revient, plus vite." : "Tu as trouvé la sortie.") : "Il était juste derrière toi.", win ? "#f2c94c" : "#e3202c", score, rows, win ? .9f : 1.3f);
+                win ? (Night.Endless ? "… pour cette nuit. Il revient, plus vite." : "Tu as trouvé la sortie.") : "Il était juste derrière toi.", win ? "#f1eeea" : "#e3202c", score, rows, win ? .9f : Screamer.CatchLength - .05f);
         }
 
         bool won, scoreAsked;

@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace Cuisine
 {
-    // La typo du titre du jeu (machine à écrire abîmée, comme « HE'S STILL INSIDE » sur la miniature)
-    // pour les gros titres : SALLE DE BAIN, NE BOUGE PLUS, IL T'A TROUVÉ… Police Special Elite (licence libre OFL),
+    // La typo de tout le jeu, proche du titre de l'image du manoir : Gupter Bold (licence libre OFL),
     // chargée depuis Resources et convertie au lancement.
     public static class TitleFont
     {
@@ -15,10 +14,20 @@ namespace Cuisine
         {
             if (asset || tried) return asset;
             tried = true;
-            var f = Resources.Load<Font>("Fonts/SpecialElite");
+            var f = Resources.Load<Font>("Fonts/Gupter-Bold");
             if (f) asset = TMP_FontAsset.CreateFontAsset(f);
-            if (!asset) Debug.LogWarning("[Typo] Special Elite introuvable : les titres gardent la typo VHS");
+            if (!asset) Debug.LogWarning("[Typo] Gupter introuvable : on garde la typo VHS");
             return asset;
+        }
+
+        // la typo du jeu ; « old » (l'ancienne) ne sert plus que pour un caractère qui manquerait
+        public static TMP_FontAsset Or(TMP_FontAsset old)
+        {
+            var a = Get();
+            if (!a) return old;
+            a.fallbackFontAssetTable ??= new System.Collections.Generic.List<TMP_FontAsset>();
+            if (old && old != a && !a.fallbackFontAssetTable.Contains(old)) a.fallbackFontAssetTable.Add(old);
+            return a;
         }
 
         public static void Use(TMP_Text t)

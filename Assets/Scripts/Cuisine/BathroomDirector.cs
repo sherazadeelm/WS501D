@@ -25,6 +25,8 @@ namespace Cuisine
         [Tooltip("Le visage qui apparaît dans le miroir")]
         public Renderer mirrorFace;
         public float mirrorX = 26f;
+        [Tooltip("Le screamer des yeux, devant le miroir (coupé pour le moment)")]
+        public bool mirrorScare = false;
         [Tooltip("Le couloir derrière l'ouverture du mur : il y passe de x1 à x2")]
         public float corridorX1 = 7f, corridorX2 = 14f, corridorZ = 5.6f, corridorY = -.2f;
 
@@ -71,11 +73,14 @@ namespace Cuisine
             }
         }
 
-        int pass2Beat = -100;
+        int pass2Beat = -100, held;
 
         public override void OnBeat(int n)
         {
             var g = game; double t = Now;
+            // tant que deux taches ne sont pas propres, le tueur ne se manifeste pas : son histoire attend
+            if (!g.Settled) held = Mathf.Max(held, n - (knockBeat - 6));
+            n -= held;
             if (n >= knockBeat && n <= knockBeat + 2)
             {
                 rattleUntil = t + .35;
@@ -83,15 +88,17 @@ namespace Cuisine
             }
             if (n >= stepsBeat && n < stepsBeat + 6)
             {
-                g.sfx.Play("step", .6f);
+                // on l'entend au-dessus, qui va d'un bout à l'autre de la pièce
+                g.sfx.PlayPan("step", .6f, Mathf.Lerp(-.8f, .8f, (n - stepsBeat) / 5f));
             }
             if (n == passBeat - 2 && !doorOpen && Once("warn"))   // pièce déjà propre : on ne bloque plus le joueur qui part
             {
                 StartWatch(7, 2);
+                g.sfx.Play("creakLong", .9f);   // il entre dans le couloir
             }
             if (n == passBeat && fired.Contains("warn") && Once("pass")) { kMode = KMode.Pass; passT0 = t; g.sfx.Play("step"); }
             // deuxième passage, avec un avertissement plus court
-            if (n == pass2Beat - 1 && pass2Beat < game.limitBeats - 10 && !doorOpen && Once("warn2"))
+            if (n == pass2Beat - 1 && pass2Beat + held < game.limitBeats - 10 && !doorOpen && Once("warn2"))
             {
                 StartWatch(7, 1);
             }
@@ -106,6 +113,7 @@ namespace Cuisine
                 killer.rotation = Quaternion.Euler(0, 90, 0);
                 Scare(Screamer.Kind.Face);
             }
+            if (n == knockBeat + 6) g.sfx.Play("creakLong", .8f);   // après les coups, la porte grince
             if (n == stepsBeat + 8) g.sfx.Play("scratch", .8f);
             if (n > passBeat && n % 8 == 4) g.sfx.Play("breath", .7f);
             // il passe dans le couloir : on ne le voit pas, on entend ses pas (de plus en plus fort, puis ils s'éloignent)
@@ -113,7 +121,7 @@ namespace Cuisine
             if (kMode == KMode.Pass && !g.steps.Active)
             {
                 float p = Mathf.Clamp01((float)((t - passT0) / (8 * Spb)));
-                g.sfx.Play("step", .35f + .65f * Mathf.Sin(Mathf.PI * p));
+                g.sfx.PlayPan("step", .35f + .65f * Mathf.Sin(Mathf.PI * p), Mathf.Lerp(-.8f, .8f, p));
             }
         }
 
@@ -153,8 +161,8 @@ namespace Cuisine
             doorOpen = true;
             if (door) door.gameObject.SetActive(false);
             if (doorPlat) doorPlat.on = false;
-            game.sfx.Play("door");
-            game.hud.Banner(title, "", 3f, "#bfe3ff");
+            game.sfx.Play("doorOpen");
+            game.hud.Banner(title, "", 3f, "#f1eeea");
         }
 
         void Update()
@@ -174,7 +182,7 @@ namespace Cuisine
             if (killerHead) killerHead.localPosition = HeadBase + Vector3.up * (Mathf.Sin(ts * 2.5f) * .03f);
 
             // le visage dans le miroir, quand le savon passe devant
-            if (mirrorUntil == 0 && game.StoryBeat(game.clock.BeatDelta(t).n) >= mirrorBeat && Mathf.Abs(game.soap.X - mirrorX) < 7 && game.phase == CuisineGame.Phase.Play && Once("mirror"))
+            if (mirrorScare && mirrorUntil == 0 && game.StoryBeat(game.clock.BeatDelta(t).n) >= mirrorBeat && Mathf.Abs(game.soap.X - mirrorX) < 7 && game.phase == CuisineGame.Phase.Play && Once("mirror"))
             {
                 mirrorUntil = t + 1.1; Scare(Screamer.Kind.Eyes);
             }

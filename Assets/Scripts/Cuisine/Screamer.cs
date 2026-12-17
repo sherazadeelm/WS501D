@@ -11,7 +11,17 @@ namespace Cuisine
     // Créé à la demande, un par scène : Screamer.Play(Screamer.Kind.Face).
     public class Screamer : MonoBehaviour
     {
-        public enum Kind { Face, Eyes, Glitch }
+        public enum Kind { Face, Eyes, Glitch, Catch }
+
+        // Il attrape le savon : la vidéo du jumpscare faite dans Blender (jumpscare_final.mp4, images 27 à 71), découpée en
+        // planches de 3 × 5 images de 640 × 360 (Resources/Screamers/attrape_0-2). Pas de lecteur vidéo : sur la borne, une vidéo
+        // partirait en retard. On saute des images si ça rame, pour rester calé sur le son.
+        const int CatchCols = 3, CatchRows = 5, CatchFrames = 45;
+        const float CatchFps = 24, CatchBlack = .3f;
+        public const float CatchLength = CatchBlack + CatchFrames / CatchFps;
+        Texture2D[] catchTex;
+        RawImage film;
+        int catchCue;
 
         static Screamer inst;
         const int Slices = 12;
@@ -95,6 +105,14 @@ namespace Cuisine
                 r.uvRect = new Rect(0, i / (float)Slices, 1, 1f / Slices);
                 slices[i] = r;
             }
+            film = Img("Film (il attrape le savon)", go.transform, true);
+            film.enabled = false;
+            // chargées seulement dans la poursuite, dès l'ouverture de la scène : rien à charger au moment du jumpscare
+            if (FindFirstObjectByType<ChaseGame>())
+            {
+                catchTex = new Texture2D[3];
+                for (int i = 0; i < 3; i++) catchTex[i] = Resources.Load<Texture2D>("Screamers/attrape_" + i);
+            }
             canvas.enabled = false;
 
             RenderPipelineManager.beginCameraRendering += BeginCam;
@@ -127,6 +145,18 @@ namespace Cuisine
             // pour l'instant, seulement les yeux (le visage est mis de côté)
             if (k == Kind.Face) k = Kind.Eyes;
             float now = Time.unscaledTime;
+            if (!sfx) sfx = FindFirstObjectByType<ProcSfx>();
+            if (k == Kind.Catch && catchTex != null && catchTex[0])
+            {
+                // il passe avant tout le reste, même si un glitch est en cours
+                kind = k; t0 = now; dur = CatchLength; strength = power; catchCue = 0; lastPlay = now;
+                Debug.Log("[Poursuite] il attrape le savon : animation");
+                jumpPos = Vector3.zero; jumpRoll = jumpFov = 0;
+                SetFilm(true); canvas.enabled = true; HideScene(true);
+                return;
+            }
+            if (k == Kind.Catch) k = Kind.Eyes;
+            if (Active && kind == Kind.Catch) return;
             if (k != Kind.Glitch && now - lastPlay < 2.5f) k = Kind.Glitch;
             if (k == Kind.Glitch)
             {
@@ -160,7 +190,8 @@ namespace Cuisine
         {
             if (dur < 0) return;
             float now = Time.unscaledTime, p = (now - t0) / dur;
-            if (p >= 1) { dur = -1; lastEnd = now; canvas.enabled = false; jumpPos = Vector3.zero; jumpRoll = jumpFov = 0; HideScene(false); return; }
+            if (p >= 1) { dur = -1; lastEnd = now; SetFilm(false); canvas.enabled = false; jumpPos = Vector3.zero; jumpRoll = jumpFov = 0; HideScene(false); return; }
+            if (kind == Kind.Catch) { Film(now - t0); return; }
             bool img = kind != Kind.Glitch;
             // pendant le fond noir du jumpscare, la 3D est entièrement cachée : on ne la dessine plus,
             // ce qui rend des images à la borne au moment où l'effet en demande le plus
@@ -238,6 +269,27 @@ namespace Cuisine
                 jumpRoll = img ? Random.Range(-5f, 5f) * a : 0;
                 jumpFov = img ? Random.Range(-8f, 5f) * a : 0;
             }
+        }
+
+        void SetFilm(bool on)
+        {
+            film.enabled = on;
+            tint.enabled = snow.enabled = !on;
+            holder.gameObject.SetActive(!on);
+        }
+
+        // sons calés sur l'image : il apparaît, sa tête se tourne vers nous, il bondit en hurlant, la main se referme, on tombe
+        static readonly (int frame, string sfx, float vol)[] CatchSounds =
+            { (0, "glitch", .5f), (1, "groan", .8f), (8, "knock3", .6f), (14, "screamer", 1), (27, "slam", 1), (28, "screamer", 1), (41, "thud", 1) };
+
+        void Film(float t)
+        {
+            int f = Mathf.Min(CatchFrames - 1, Mathf.FloorToInt((t - CatchBlack) * CatchFps));
+            while (sfx && catchCue < CatchSounds.Length && f >= CatchSounds[catchCue].frame) { sfx.Play(CatchSounds[catchCue].sfx, CatchSounds[catchCue].vol); catchCue++; }
+            if (f < 0) { film.texture = null; film.color = Color.black; return; }
+            int per = CatchCols * CatchRows, j = f % per;
+            film.texture = catchTex[f / per]; film.color = Color.white;
+            film.uvRect = new Rect((j % CatchCols) / (float)CatchCols, 1 - (j / CatchCols + 1) / (float)CatchRows, 1f / CatchCols, 1f / CatchRows);
         }
 
         Camera hiddenCam; int hiddenMask;

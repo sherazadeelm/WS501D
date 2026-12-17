@@ -23,6 +23,9 @@ namespace Cuisine
         [Tooltip("Petits sursauts d'image (0 = jamais)")]
         public float jitter = 1;
 
+        [Tooltip("Course : la planche contient tout le mouvement (le corps ne rebondit plus par le code) et sa dernière image, en plus, sert à l'arrêt")]
+        public bool runSheet;
+
         Vector3 last, baseLocal;
         Quaternion baseRot;
         float phase, amt, glitchUntil, nextGlitch;
@@ -61,7 +64,8 @@ namespace Cuisine
             // marche image par image (comme une animation en volume) : jambe gauche levée, passage, jambe droite levée…
             // le corps monte sur la jambe d'appui et penche à peine ; à l'arrêt, il reste presque immobile
             int fr = amt > .15f ? Mathf.FloorToInt(Mathf.Repeat(phase / (Mathf.PI * 2), 1) * frames) % frames : 0;
-            float side = fr == 1 ? 1 : fr == 3 ? -1 : 0;
+            if (runSheet && amt <= .15f) fr = frames;      // debout, il attend
+            float side = runSheet ? 0 : fr == 1 ? 1 : fr == 3 ? -1 : 0;
             float sway = side * 1.6f * amt + Mathf.Sin(tt * .45f) * .8f * (1 - amt);
             float bob = (side != 0 ? .07f : 0) * amt + Mathf.Sin(tt * .9f) * .012f;
             sprite.localPosition = baseLocal + new Vector3(0, bob, 0);
@@ -81,7 +85,7 @@ namespace Cuisine
                 spriteRenderer.GetPropertyBlock(mpb);
                 float fl = glitch ? .65f : 1;
                 mpb.SetColor("_BaseColor", new Color(tint.r * fl, tint.g * fl, tint.b * fl, 1));
-                float fw = 1f / Mathf.Max(1, frames);
+                float fw = 1f / Mathf.Max(1, runSheet ? frames + 1 : frames);
                 mpb.SetVector("_BaseMap_ST", new Vector4(fw, 1, fr * fw, 0));
                 spriteRenderer.SetPropertyBlock(mpb);
             }

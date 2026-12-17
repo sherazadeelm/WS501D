@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 22be7a628fa94428a89f73481c509513
+guid: 03617e3fd8f5e4960a37574872846f86
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -1446565666555997637
-    second: SDB_Mur_Carte_0
+      213: -4113686288983243517
+    second: SAL_Noir_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -75,7 +75,7 @@ TextureImporter:
     maxTextureSize: 4096
     resizeAlgorithm: 0
     textureFormat: -1
-    textureCompression: 1
+    textureCompression: 0
     compressionQuality: 50
     crunchedCompression: 0
     allowsAlphaSplitting: 0
@@ -126,13 +126,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: SDB_Mur_Carte_0
+      name: SAL_Noir_0
       rect:
         serializedVersion: 2
         x: 0
         y: 0
-        width: 2048
-        height: 461
+        width: 137
+        height: 115
       alignment: 0
       pivot: {x: 0, y: 0}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -141,8 +141,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: b3257a4c034ccebe0800000000000000
-      internalID: -1446565666555997637
+      spriteID: 30542cb8d1049e6c0800000000000000
+      internalID: -4113686288983243517
       vertices: []
       indices: 
       edges: []

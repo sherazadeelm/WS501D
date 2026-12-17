@@ -18,12 +18,17 @@ namespace Cuisine
         public Bulb[] bulbs;
         [Tooltip("Position X du centre de la fenêtre")]
         public float windowX = 38.5f;
+        [Tooltip("Salon : la photo du portrait de famille. Quand il regarde, elle disparaît et on le voit dans le cadre (vide = une vraie fenêtre)")]
+        public GameObject portrait;
+        [Tooltip("Salon : hauteur du centre du portrait")]
+        public float windowTop = 3.96f;
         public int radioBeat = 20;
 
         [HideInInspector] public KMode kMode;
         double passT0, scareUntil, rattleUntil, signUntil;
         string scareKind = "";
         float doorBaseX;
+        Vector3 baseScale = Vector3.one;
         readonly HashSet<string> fired = new HashSet<string>();
 
         bool Once(string k) => fired.Add(k);
@@ -32,6 +37,7 @@ namespace Cuisine
         void Start()
         {
             doorBaseX = endDoor.position.x;
+            baseScale = killer.localScale;
             if (game.randomRuns) radioBeat += RandInt(-8, 12);
             killer.gameObject.SetActive(false);
         }
@@ -48,7 +54,7 @@ namespace Cuisine
             if (st > stage)
             {
                 stage = st;
-                if (st == 1) { kMode = KMode.Pass; passT0 = Now; game.sfx.Play("step"); }
+                if (st == 1) { kMode = KMode.Pass; passT0 = Now; game.sfx.Play("creakLong"); }
                 if (st == 2) { kMode = KMode.Window; Scare("window"); StartWatch(5, 0); }
                 if (st == 3)
                 {
@@ -71,15 +77,15 @@ namespace Cuisine
                 if (rnd) { StartWatch(RandInt(3, 7) + stage, Rand01() < .35f ? 1 : 2); nextWatchBeat = n + Paced(RandInt(12, 23) - stage * 2); }
                 else StartWatch(4 + stage, 2);
             }
-            if (stage == 3 && n % 8 == 0) { rattleUntil = Now + .7; game.sfx.Play("door"); }
-            if (stage == 1 && n % 4 == 0) { game.sfx.Play("step", .6f); if (Random.value < .5f) signUntil = Now + Spb * 2; if (Random.value < .3f) rattleUntil = Now + .8; }
-            if (stage >= 2) { if (n % 4 == 2) game.sfx.Play("breath"); if (n % 2 == 0 && !game.steps.Active) game.sfx.Play("step", .7f); if (Random.value < .25f) signUntil = Now + Spb * 1.5; }
+            if (stage == 3 && n % 16 == 0) { rattleUntil = Now + .7; game.sfx.Play("door"); }
+            if (stage == 1 && n % 4 == 0) { if (Random.value < .5f) signUntil = Now + Spb * 2; if (Random.value < .3f) rattleUntil = Now + .8; }
+            if (stage >= 2) { if (n % 4 == 2) game.sfx.Play("breath"); if (Random.value < .25f) signUntil = Now + Spb * 1.5; }
             if (game.alertUntil > 0) game.sfx.Play("step");
             // il passe dans la pièce d'à côté : des pas qui approchent puis s'éloignent
             if (kMode == KMode.Pass)
             {
                 float p = Mathf.Clamp01((float)((Now - passT0) / (8 * Spb)));
-                game.sfx.Play("step", .3f + .6f * Mathf.Sin(Mathf.PI * p));
+                game.sfx.PlayPan("step", .3f + .6f * Mathf.Sin(Mathf.PI * p), Mathf.Lerp(-.8f, .8f, p));
             }
         }
 
@@ -140,6 +146,7 @@ namespace Cuisine
                 else if (t >= watchUntil && kMode == KMode.Window) kMode = KMode.None;
             }
             // où se trouve le tueur
+            if (portrait) killer.localScale = baseScale;
             var m = game.alertUntil > 0 ? KMode.Burst : kMode;
             if (m == KMode.Pass)
             {
@@ -150,10 +157,21 @@ namespace Cuisine
             else if (m == KMode.Window)
             {
                 killer.gameObject.SetActive(true);
-                killer.position = new Vector3(windowX, -.5f, t < scareUntil && scareKind == "window" ? 4.1f : 4.9f);
+                float kz = t < scareUntil && scareKind == "window" ? 4.1f : 4.9f;
+                if (portrait)
+                {
+                    killer.localScale = baseScale * 2f;   // en gros plan : son visage remplit le cadre
+                    // derrière le mur, pile dans l'axe caméra → cadre : sa tête et ses épaules remplissent le portrait
+                    kz -= .3f;
+                    var c = Camera.main.transform.position;
+                    float k = (kz - c.z) / (3.5f - c.z);
+                    killer.position = new Vector3(c.x + (windowX - c.x) * k, c.y + (windowTop - c.y) * k - HeadBase.y * killer.localScale.y + .1f, kz);
+                }
+                else killer.position = new Vector3(windowX, -.5f, kz);
                 killer.rotation = Quaternion.identity;
             }
             else if (m == KMode.Door || m == KMode.None) killer.gameObject.SetActive(false);
+            if (portrait) portrait.SetActive(m != KMode.Window);
             if (killerHead) killerHead.localPosition = HeadBase + Vector3.up * (Mathf.Sin(ts * 2.5f) * .03f);
 
             // la porte du fond tremble

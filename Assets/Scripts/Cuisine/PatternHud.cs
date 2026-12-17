@@ -24,7 +24,7 @@ namespace Cuisine
         const int StripY0 = NoteY - 2, StripY1 = NoteY + 12;       // la mini barre, autour des gouttes
         const float BottomY = 146;                                  // bas de la partition, depuis le bas de l'écran
 
-        static readonly Color White = CuisineArt.Hex("#f4f1e8"), Gold = CuisineArt.Hex("#f2c94c"),
+        static readonly Color White = CuisineArt.Hex("#f4f1e8"), Gold = CuisineArt.Hex("#f1eeea"),
                               StepRed = CuisineArt.Hex("#ff3a3a"), ShadowC = new Color(0, 0, 0, .75f);
 
         // ---- dessins (faits une fois, gardés d'une scène à l'autre)
@@ -334,7 +334,7 @@ namespace Cuisine
             for (int f = 0; f < 3; f++)
             {
                 int r = 5 + f * 4;
-                starF[f] = Star(r, CuisineArt.Hex(f == 0 ? "#fff1a8" : "#f2c94c"));
+                starF[f] = Star(r, CuisineArt.Hex(f == 0 ? "#ffffff" : "#f1eeea"));
                 ringF[f] = Ring(r, CuisineArt.Hex("#f4f1e8"));
                 dullF[f] = Ring(r, CuisineArt.Hex("#8a6a60"));
             }
@@ -352,7 +352,7 @@ namespace Cuisine
                 for (int i = r - 3; i <= r; i++) p.Px(FxC + dx * i, FyC + dy * i, c);
             foreach (var (dx, dy) in new[] { (1, 1), (-1, 1), (1, -1), (-1, -1) })
                 for (int i = r - 4; i <= r - 3; i++) p.Px(FxC + dx * i, FyC + dy * i, c);
-            p.Fringe();
+            p.Shadow();
             return p.ToSprite("Parfait");
         }
 
@@ -364,7 +364,7 @@ namespace Cuisine
                 float an = k / 48f * Mathf.PI * 2;
                 p.Px(FxC + Mathf.RoundToInt(Mathf.Cos(an) * r), FyC + Mathf.RoundToInt(Mathf.Sin(an) * r * .8f), c);
             }
-            p.Fringe();
+            p.Shadow();
             return p.ToSprite("Bien");
         }
 
@@ -380,7 +380,7 @@ namespace Cuisine
                     int x = FxC + side * (7 + i);
                     p.Px(x, FyC - 2 + i, c); p.Px(x, FyC + 2 - i, c);
                 }
-            p.Fringe();
+            p.Shadow();
             return p.ToSprite("Rate");
         }
 
@@ -402,7 +402,7 @@ namespace Cuisine
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             t.font = font; t.fontSize = size; t.alignment = align; t.color = Color.white;
             t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false;
-            t.characterSpacing = 4;
+            t.characterSpacing = 0;
             return t;
         }
     }

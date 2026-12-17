@@ -1923,6 +1923,7 @@ MonoBehaviour:
   mount: 2
   lift: 0.9
   drawZ: 0.05
+  drawing: 3
   decal: {fileID: 133068108}
   ring: {fileID: 654330528}
   done: 0
@@ -11181,8 +11182,9 @@ MonoBehaviour:
   dried: 0
   lastHit: 0
   mount: 2
-  lift: 0.45
+  lift: 0.53
   drawZ: 0.05
+  drawing: 1
   decal: {fileID: 2014504121}
   ring: {fileID: 1401342795}
   done: 0
@@ -12038,6 +12040,7 @@ MonoBehaviour:
   corridorBulb: {fileID: 0}
   mirrorFace: {fileID: 656543596}
   mirrorX: 10
+  mirrorScare: 0
   corridorX1: 19.4
   corridorX2: 12.3
   corridorZ: 3.3
@@ -12289,6 +12292,7 @@ MonoBehaviour:
   mount: 2
   lift: 0.3
   drawZ: 0.05
+  drawing: 3
   decal: {fileID: 500234624}
   ring: {fileID: 173392045}
   done: 0
@@ -14461,9 +14465,10 @@ MonoBehaviour:
   pattern: 
   dried: 0
   lastHit: 0
-  mount: 1
-  lift: 0
+  mount: 2
+  lift: -0.42
   drawZ: 0.05
+  drawing: 1
   decal: {fileID: 1117366001}
   ring: {fileID: 656473539}
   done: 0
@@ -21473,6 +21478,7 @@ MonoBehaviour:
   frames: 4
   stride: 2.6
   jitter: 1
+  runSheet: 0
 --- !u!1 &1332854806
 GameObject:
   m_ObjectHideFlags: 0
@@ -23613,6 +23619,7 @@ MonoBehaviour:
   mount: 2
   lift: -0.5
   drawZ: 0.05
+  drawing: 0
   decal: {fileID: 1719686797}
   ring: {fileID: 1995160214}
   done: 0
@@ -30119,6 +30126,7 @@ MonoBehaviour:
   mount: 2
   lift: 0.85
   drawZ: 0.05
+  drawing: 2
   decal: {fileID: 242645491}
   ring: {fileID: 721912503}
   done: 0

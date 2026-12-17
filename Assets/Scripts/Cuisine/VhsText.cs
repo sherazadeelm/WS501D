@@ -24,7 +24,7 @@ namespace Cuisine
                 cur = value;
                 main.text = value;
                 // l'ombre reste noire : sans les balises de couleur du texte principal
-                red.text = IsOsd && value != null && value.Contains("<color") ? ColorTag.Replace(value, "") : value;
+                red.text = IsOsd && value != null && (value.Contains("<color") || value.Contains("<alpha") || value.Contains("<#")) ? ColorTag.Replace(value, "") : value;
                 cyan.text = value;
             }
         }
@@ -44,7 +44,7 @@ namespace Cuisine
         public RectTransform Rect => (RectTransform)transform;
 
         public bool IsOsd { get; private set; }
-        static readonly System.Text.RegularExpressions.Regex ColorTag = new System.Text.RegularExpressions.Regex("</?color[^>]*>");
+        static readonly System.Text.RegularExpressions.Regex ColorTag = new System.Text.RegularExpressions.Regex("</?(color|alpha|#)[^>]*>");
 
         public void Osd(float shadow = 2.5f)
         {

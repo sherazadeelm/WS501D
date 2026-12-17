@@ -211,7 +211,7 @@ namespace Cuisine
             float rk = (1 + (1 - phase01)) * 2f;
             beatRing.transform.localScale = new Vector3(rk, rk, 1);
             beatRing.transform.rotation = Quaternion.Euler(90, 0, 0);
-            var rc = ringMat.GetColor("_BaseColor"); rc.a = .25f + .6f * phase01; ringMat.SetColor("_BaseColor", rc);
+            var rc = OsdKit.White; rc.a = .25f + .6f * phase01; ringMat.SetColor("_BaseColor", rc);
 
             if (shadowBlob)
             {

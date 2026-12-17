@@ -25,8 +25,8 @@ namespace Cuisine.EditorTools
         static readonly Color32 Clear = new Color32(0, 0, 0, 0);
         static readonly Color32 Ink = new Color32(244, 241, 232, 255);     // blanc de l'affichage
         static readonly Color32 Dim = new Color32(150, 142, 130, 255);     // boutons qu'on ne presse pas
-        static readonly Color32 Lit = new Color32(242, 201, 76, 255);      // le bouton à presser
-        static readonly Color32 LitHi = new Color32(255, 244, 196, 255);
+        static readonly Color32 Lit = new Color32(212, 50, 44, 255);      // le bouton à presser
+        static readonly Color32 LitHi = new Color32(255, 150, 140, 255);
         static readonly Color32 Shadow = new Color32(0, 0, 0, 255);
 
         class Cell { public string name; public Color32[,] px = new Color32[CellW, CellH]; public int w = CellW; }

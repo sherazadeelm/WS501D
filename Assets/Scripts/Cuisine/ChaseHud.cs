@@ -44,6 +44,7 @@ namespace Cuisine
         public void Build(ChaseGame g)
         {
             game = g;
+            font = TitleFont.Or(font);
             var canvas = gameObject.GetComponent<Canvas>();
             if (!canvas)
             {
@@ -58,7 +59,7 @@ namespace Cuisine
             vignette = Img("Vignette", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, vignetteSprite, Color.clear);
             PixelLook.DrawInScene(vignette, Camera.main);   // plein écran en 1080p, elle coûterait trop cher
 
-            roomName = Txt("NomPiece", root, new Vector2(0, 1), new Vector2(61, -60), new Vector2(900, 64), 60, CuisineArt.Hex("#ff5a5a"), TextAlignmentOptions.TopLeft, Night.Level > 0 ? "POURSUITE · " + Night.Label : "POURSUITE");
+            roomName = Txt("NomPiece", root, new Vector2(0, 1), new Vector2(61, -60), new Vector2(900, 64), 60, CuisineArt.Hex("#e23b33"), TextAlignmentOptions.TopLeft, Night.Level > 0 ? "POURSUITE · " + Night.Label : "POURSUITE");
             roomInfo = Txt("Distance", root, new Vector2(0, 1), new Vector2(61, -117), new Vector2(1100, 40), 33, muted, TextAlignmentOptions.TopLeft, "");
             score = Txt("Score", root, new Vector2(1, 1), new Vector2(-61, -43), new Vector2(700, 64), 60, osd, TextAlignmentOptions.TopRight, "0");
             combo = Txt("Combo", root, new Vector2(1, 1), new Vector2(-61, -100), new Vector2(900, 40), 33, muted, TextAlignmentOptions.TopRight, "");
@@ -107,9 +108,8 @@ namespace Cuisine
             againLabel = Txt("Texte", againBtn.rectTransform, new Vector2(.5f, .5f), Vector2.zero, new Vector2(420, 70), 44, Color.white, TextAlignmentOptions.Center, "REJOUER", new Vector2(.5f, .5f));
             endCta = Txt("Appuie", end, new Vector2(.5f, .5f), new Vector2(0, -370), new Vector2(1000, 50), 36, OsdKit.White, TextAlignmentOptions.Center, "APPUIE SUR " + Pad.Scrub, new Vector2(.5f, .5f));
             Txt("Stop", end, new Vector2(0, 1), new Vector2(61, -40), new Vector2(600, 50), 34, OsdKit.White, TextAlignmentOptions.TopLeft, Pad.Box(true) + " STOP");
-            foreach (var v in new[] { bannerTitle, bigText, endTitle }) TitleFont.Use(v);   // gros titres : la typo du titre du jeu
-            // affichage du caméscope : ombre noire nette sur tout sauf les titres
-            foreach (var v in GetComponentsInChildren<VhsText>(true)) if (v != bannerTitle && v != bigText && v != endTitle) v.Osd();
+            // affichage du caméscope : ombre noire nette sur tous les textes
+            foreach (var v in GetComponentsInChildren<VhsText>(true)) v.Osd();
             roomInfo.Color = OsdKit.White; combo.Color = OsdKit.Gold;
             score.Size = 76; score.Rect.sizeDelta = new Vector2(700, 80); score.main.characterSpacing = score.red.characterSpacing = 6;
             endScore.Size = 110; endScore.main.characterSpacing = endScore.red.characterSpacing = 8;
@@ -254,7 +254,7 @@ namespace Cuisine
             var r = Rect(name, parent, anchor, anchor, anchor, pos, box);
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             t.font = font; t.fontSize = size; t.alignment = align; t.color = Color.white;
-            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false; t.characterSpacing = 4;
+            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false; t.characterSpacing = 0;
             return t;
         }
 
@@ -276,7 +276,7 @@ namespace Cuisine
             var r = Rect(name, parent, Vector2.zero, Vector2.one, new Vector2(.5f, .5f), new Vector2(dx, 0), Vector2.zero);
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             t.font = font; t.fontSize = fs; t.color = c; t.alignment = align;
-            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false; t.characterSpacing = 4;
+            t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false; t.characterSpacing = 0;
             return t;
         }
     }

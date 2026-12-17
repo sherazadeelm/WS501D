@@ -40,8 +40,8 @@ namespace Cuisine
         public float dirtPerHit = .3f;
 
         [Header("Pièce")]
-        public string roomTitle = "CUISINE";
-        public string roomColor = "#a9d65e";
+        public string roomTitle = "SALON";
+        public string roomColor = "#f1eeea";
         [Tooltip("Phrase affichée au début de la pièce")]
         public string roomIntro = "Il est tout près. Pas de bruit.";
         public string musicLabel = "MUSIQUE 2";
@@ -102,6 +102,8 @@ namespace Cuisine
         // début calme : tant qu'il dure, « le temps de l'histoire » (moments de peur, chrono) ne commence pas
         bool calmRoom;
         int calmBeats;
+        // les bruits de la maison attendent que le joueur ait un peu nettoyé
+        public bool Settled => cleaned >= 2;
         public bool Calm => calmRoom && cleaned == 0 && (phase == Phase.Play || phase == Phase.Wait);
         // numéro du temps pour la mise en scène et le chrono : compté à partir de la fin du début calme
         public int StoryBeat(int n) => n - calmBeats;
@@ -230,7 +232,7 @@ namespace Cuisine
             steps.game = this;
             if (!hud.TryGetComponent(out partition)) partition = hud.gameObject.AddComponent<PatternHud>();
             partition.Init(this);
-            gameObject.AddComponent<Doodles>().Init(this);   // flèches de saut et ronds autour des taches
+            gameObject.AddComponent<Doodles>().Init(this);   // ronds autour des taches
 
             soap.Init(controls);
             water = startWater;
@@ -241,7 +243,8 @@ namespace Cuisine
             else { sfx.BuildMusic(Spb); builtSpb = Spb; }
             // bruits qui font peur, de temps en temps
             var fr = gameObject.AddComponent<Frissons>();
-            fr.sfx = sfx; fr.active = () => phase == Phase.Play && !Calm;
+            fr.sfx = sfx; fr.active = () => phase == Phase.Play && Settled && !director.WatchActive(clock.Now);   // pendant la surveillance, on n'entend que lui
+            Frissons.House(gameObject, sfx, () => phase == Phase.Play && Settled && !director.WatchActive(clock.Now));
             calmRoom = calmFirstStain && patternSet == "bathroom" && Night.Level == 0;
             // Le navigateur bloque l'audio jusqu'à la première touche : dspTime reste figé.
             // On attend qu'il avance pour démarrer le rythme (immédiat dans l'éditeur).
@@ -258,11 +261,18 @@ namespace Cuisine
                 demo = gameObject.AddComponent<DemoMode>();
                 demo.Init(this, gameMap);
             }
+            // menu principal, histoire, comment jouer (au retour de la démo, l'appui a déjà compté : on commence à l'histoire)
+            if (firstRoom && Night.Level == 0)
+            {
+                menu = gameObject.AddComponent<MenuFlow>();
+                menu.Init(this, gameMap, startFromDemo);
+            }
         }
 
         bool startFromDemo;
 
         DemoMode demo;
+        MenuFlow menu;
 
         double waitDsp;
         bool scoreAsked;
@@ -298,6 +308,7 @@ namespace Cuisine
             }
             nextBeat = clock.T0;
             phase = Phase.Play;
+            if (menu != null) menu.Close();
             foreach (var s in stains) s.lastHit = clock.T0;
             hud.Banner(Night.Level > 0 ? roomTitle + " · " + Night.Label : roomTitle, "", 2f, "#ffffff", true);
         }
@@ -310,18 +321,22 @@ namespace Cuisine
 
             if (phase == Phase.Wait)
             {
-                if (firstRoom) StickFix.Calibrate(controls);
-                bool pressed = StartGate.AnyPressed(gameMap) || startFromDemo;
+                if (menu != null && !menu.Done) menu.Tick();
+                // sens du stick : seulement quand l'écran demande « vers le haut » (sur le titre, un coup vers le bas fausserait le réglage)
+                if (firstRoom && (menu == null || menu.Current == MenuFlow.Screen.HowTo)) StickFix.Calibrate(controls);
+                // avec le menu, la partie part quand « comment jouer » est passé ; la démo ne part que de l'écran titre
+                bool ready = menu != null ? menu.Done : StartGate.AnyPressed(gameMap);
+                bool pressed = ready || StartGate.AnyPressed(gameMap);
                 if (pressed && demo != null) demo.Touched();   // quelqu'un est là : pas de démo
-                if (gate.Ready(AudioUnlocked(), pressed, firstRoom)) Begin();
-                else if (demo != null && demo.ShouldStart)
+                if ((menu == null || ready) && gate.Ready(AudioUnlocked(), ready, firstRoom)) Begin();
+                else if (demo != null && demo.ShouldStart && menu.Current == MenuFlow.Screen.Title)
                 {
                     // personne ne joue : la démo démarre, sans le son si le navigateur le bloque encore
                     if (!AudioUnlocked()) AudioClock.Silent = true;
                     demo.OnStarted(); Begin();
                 }
                 // on peut déjà bouger et sauter pendant qu'on attend le son
-                else { soap.Tick(dt, t, this); soap.Visual(t, dt, 0, this); return; }
+                else { if (menu == null) soap.Tick(dt, t, this); soap.Visual(t, dt, 0, this); return; }
             }
 
             // musique : on programme les temps un peu en avance sur l'horloge audio,
@@ -522,7 +537,7 @@ namespace Cuisine
                     if (o != s && !o.done && Mathf.Abs(o.X - s.X) < 2.6f && !(o.final && FinalLocked)) { o.hp -= dmg * .5f; UpdateStain(o); }
                 s.hp -= dmg; onBeat++; score += Mathf.RoundToInt((j.perfect ? 100 : 60) * Mult);
                 sfx.Play(j.perfect ? "scrubPerfect" : "scrub");
-                hud.Pop(j.perfect ? "MOUSSE ! PARFAIT" : "MOUSSE !", j.perfect ? "#f2c94c" : "#bfe3ff");
+                hud.Pop(j.perfect ? "MOUSSE ! PARFAIT" : "MOUSSE !", j.perfect ? "#f1eeea" : "#f1eeea");
                 fx.Burst(StainPos(s, .2f), j.perfect ? 10 : 6, Color.white);
                 noise = Mathf.Max(0, noise - 3);
                 fovKick = Mathf.Max(fovKick, j.perfect ? 2.5f : 1.2f); shake = Mathf.Max(shake, j.perfect ? .07f : .04f); lightBoost = j.perfect ? 1.2f : .6f;
@@ -642,8 +657,8 @@ namespace Cuisine
         {
             combo++; maxCombo = Mathf.Max(maxCombo, combo); AddUlti(perfect ? 3 : 1.5f);
             string name = combo == 4 ? "+ BASSE" : combo == 10 ? "+ BATTERIE" : null;
-            if (name != null) { hud.BigText("COMBO ×" + combo, "#f2c94c"); sfx.Play("comboUp"); fovKick = 6; }
-            else if (combo % 10 == 0) hud.BigText("COMBO ×" + combo, "#f2c94c");
+            if (name != null) { hud.BigText("COMBO ×" + combo, "#f1eeea"); sfx.Play("comboUp"); fovKick = 6; }
+            else if (combo % 10 == 0) hud.BigText("COMBO ×" + combo, "#f1eeea");
         }
 
         void AddUlti(float v)
@@ -729,8 +744,8 @@ namespace Cuisine
             if (score > best) { best = score; PlayerPrefs.SetInt("cuisine-best", best); PlayerPrefs.Save(); }
             best = Mathf.Max(best, Anatidae.BestOnCabinet);
             string title, sub, col;
-            if (endReason == "clean") { title = "CUISINE NETTOYÉE"; sub = "… mais il t'a trouvé. La poursuite arrive bientôt."; col = "#f2c94c"; }
-            else if (endReason == "heard") { title = "IL T'A ENTENDU"; sub = "Trop de bruit dans la cuisine."; col = "#e3202c"; }
+            if (endReason == "clean") { title = "SALON NETTOYÉ"; sub = "… mais il t'a trouvé. La poursuite arrive bientôt."; col = "#f1eeea"; }
+            else if (endReason == "heard") { title = "IL T'A ENTENDU"; sub = "Trop de bruit dans le salon."; col = "#e3202c"; }
             else { title = "IL T'A TROUVÉ"; sub = "Le temps est écoulé."; col = "#e3202c"; }
             var rows = new List<(string, string)>
             {

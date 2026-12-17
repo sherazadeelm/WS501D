@@ -43,8 +43,8 @@ namespace Cuisine
         public bool EndVisible => endGroup.alpha > .99f;
 
         // couleurs de l'affichage caméscope (une couleur = un sens)
-        public static readonly Color OsdWhite = CuisineArt.Hex("#f4f1e8"), OsdGrey = CuisineArt.Hex("#b3a99d"), OsdGold = CuisineArt.Hex("#f2c94c"),
-                                     OsdRed = CuisineArt.Hex("#ff3b4e"), OsdOrange = CuisineArt.Hex("#ff9a3c"), OsdCyan = CuisineArt.Hex("#6fdcff");
+        public static readonly Color OsdWhite = CuisineArt.Hex("#f4f1e8"), OsdGrey = CuisineArt.Hex("#b3a99d"), OsdGold = CuisineArt.Hex("#f1eeea"),
+                                     OsdRed = CuisineArt.Hex("#e23b33"), OsdOrange = CuisineArt.Hex("#ff9a3c"), OsdCyan = CuisineArt.Hex("#6fdcff");
         VhsText layers;   // couches de musique, sous le combo
 
         // jauge en segments, comme un vumètre de magnétoscope : le libellé, les cases, la valeur
@@ -53,13 +53,19 @@ namespace Cuisine
         const int SegCount = 24;
         Image bannerStrip, hintStrip;   // bandes noires derrière le sous-titre du bandeau et l'indication
 
+        // toute l'interface dans la typo du jeu (avant que les autres écrans ne la reprennent d'ici)
+        void Awake()
+        {
+            font = TitleFont.Or(font);
+            foreach (var t in GetComponentsInChildren<TMP_Text>(true)) TitleFont.Use(t);
+        }
+
         void Start()
         {
             startTime = Time.time;
             canvasRect = (RectTransform)transform;
             cam = Camera.main;
             PixelLook.DrawInScene(vignette, cam);   // plein écran en 1080p, elle coûtait 6 images/s
-            foreach (var v in new[] { bannerTitle, bigText, endTitle }) TitleFont.Use(v);   // gros titres : la typo du titre du jeu
             // commandes : les boutons de la borne (dans l'éditeur, la touche du clavier en plus)
             scrubLabel = Pad.Scrub; powerLabel = Pad.Power;
             OsdLayout();
@@ -119,7 +125,7 @@ namespace Cuisine
         }
 
         // conseil court (une ligne, sans titre), qui passe dans la file au lieu d'écraser le texte qui surgit
-        public void Tip(string text, string col = "#bfe3ff", float sec = 2.2f) => Banner("", text, sec, col);
+        public void Tip(string text, string col = "#f1eeea", float sec = 2.2f) => Banner("", text, sec, col);
 
         public bool BannerShowing => Time.time < bannerUntil;
 
@@ -178,7 +184,7 @@ namespace Cuisine
             int dn = g.stains.Count(x => x.done);
             roomInfo.Text = $"PROPRETÉ {Mathf.RoundToInt(dn * 100f / Mathf.Max(1, g.stains.Count))} % · {dn}/{g.stains.Count} TACHES";
             // compteur de bande : 6 chiffres, « 001 500 »
-            score.Text = OsdKit.Counter(g.score);
+            score.Text = "<mspace=.56em>" + OsdKit.Counter(g.score);
             combo.Text = g.combo >= 2 ? $"COMBO ×{g.combo}" : "";
             combo.Color = OsdGold;
             roomInfo.Text = "TACHES  " + Boxes(dn, g.stains.Count);
@@ -191,7 +197,7 @@ namespace Cuisine
             for (int i = 0; i < 4; i++)
             {
                 bool on = ((n % 4) + 4) % 4 == i && ph < .35f && g.phase == CuisineGame.Phase.Play;
-                dots[i].color = on ? CuisineArt.Hex("#f2c94c") : new Color(1, 1, 1, .12f);
+                dots[i].color = on ? CuisineArt.Hex("#f1eeea") : new Color(1, 1, 1, .12f);
             }
 
             // jauges
@@ -229,10 +235,10 @@ namespace Cuisine
             {
                 float sc = 1 + 1.4f * (1 - ph);
                 cueRing.rectTransform.localScale = new Vector3(sc, sc, 1);
-                var rc = CuisineArt.Hex("#f2c94c"); rc.a = .35f + .65f * ph; cueRing.color = rc;
+                var rc = CuisineArt.Hex("#f1eeea"); rc.a = .35f + .65f * ph; cueRing.color = rc;
                 bool on = ph < .16f || ph > .94f;
-                cueBtn.color = on ? CuisineArt.Hex("#f2c94c") : CuisineArt.Hex("#3a2a06");
-                cueText.Color = on ? CuisineArt.Hex("#1a1406") : CuisineArt.Hex("#f2c94c");
+                cueBtn.color = on ? CuisineArt.Hex("#f1eeea") : CuisineArt.Hex("#3a2a06");
+                cueText.Color = on ? CuisineArt.Hex("#1a1406") : CuisineArt.Hex("#f1eeea");
                 cueText.Text = scrubLabel.Length > 3 ? scrubLabel.Substring(0, 3) : scrubLabel;
                 cueLabel.Alpha = on ? 1 : 0;
             }
@@ -308,23 +314,23 @@ namespace Cuisine
 
         // ---------------- affichage caméscope ----------------
         // Les quatre coins comme sur l'écran d'un caméscope de 1998 ; texte blanc avec une ombre noire nette.
-        // Les titres (bandeau, gros texte, fin) gardent le décalage rouge et cyan.
         void OsdLayout()
         {
             foreach (var f in typeof(CuisineHud).GetFields())
-                if (f.FieldType == typeof(VhsText) && f.GetValue(this) is VhsText v && v && v != bannerTitle && v != bigText && v != endTitle) v.Osd();
+                if (f.FieldType == typeof(VhsText) && f.GetValue(this) is VhsText v && v) v.Osd();
             void At(VhsText v, Vector2 pos, float size) { v.Rect.anchoredPosition = pos; v.Size = size; }
             // en haut à gauche : PLAY, la pièce, les taches
             At(osdPlay, new Vector2(61, -40), 34); osdPlay.Color = OsdWhite;
             At(roomName, new Vector2(61, -80), 60);
             At(roomInfo, new Vector2(61, -146), 34); roomInfo.Color = OsdWhite;
             roomInfo.Rect.sizeDelta = new Vector2(900, 44);
+            hint.Color = OsdWhite;
             // en haut à droite : le compteur, le combo, les couches de musique
             At(score, new Vector2(-61, -36), 76); score.Color = OsdWhite; score.Rect.sizeDelta = new Vector2(700, 80);
             score.main.characterSpacing = score.red.characterSpacing = 6;
             At(combo, new Vector2(-61, -116), 38);
             layers = Instantiate(combo, combo.transform.parent);
-            layers.name = "Couches"; layers.Text = "";
+            layers.name = "Couches"; layers.Osd(); layers.Text = "";   // la copie ne sait pas qu'elle a déjà ce style
             layers.transform.SetSiblingIndex(combo.transform.GetSiblingIndex() + 1);   // sous l'écran de fin, pas par-dessus
             At(layers, new Vector2(-61, -160), 27); layers.Color = OsdWhite;
             // jauges : en bas à gauche, en segments (la date reste en bas à droite)
@@ -525,14 +531,14 @@ namespace Cuisine
         {
             for (int i = transform.childCount - 1; i >= 0; i--) DestroyImmediate(transform.GetChild(i).gameObject);
             var root = (RectTransform)transform;
-            Color osd = CuisineArt.Hex("#f4f1e8"), muted = CuisineArt.Hex("#cfcab8"), beat = CuisineArt.Hex("#f2c94c");
+            Color osd = CuisineArt.Hex("#f4f1e8"), muted = CuisineArt.Hex("#cfcab8"), beat = CuisineArt.Hex("#f1eeea");
 
             vignette = Img("Vignette", root, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero, vignetteSprite, Color.clear);
             vignette.raycastTarget = false;
 
             // haut gauche : PLAY et la pièce
             osdPlay = Txt("OsdPlay", root, new Vector2(0, 1), new Vector2(61, -43), new Vector2(600, 50), 40, osd, TextAlignmentOptions.TopLeft, "PLAY >");
-            roomName = Txt("NomPiece", root, new Vector2(0, 1), new Vector2(61, -115), new Vector2(900, 64), 60, CuisineArt.Hex("#a9d65e"), TextAlignmentOptions.TopLeft, "CUISINE");
+            roomName = Txt("NomPiece", root, new Vector2(0, 1), new Vector2(61, -115), new Vector2(900, 64), 60, CuisineArt.Hex("#f1eeea"), TextAlignmentOptions.TopLeft, "SALON");
             roomInfo = Txt("Proprete", root, new Vector2(0, 1), new Vector2(61, -172), new Vector2(900, 40), 33, muted, TextAlignmentOptions.TopLeft, "PROPRETÉ 0 %");
             // haut droite : score
             score = Txt("Score", root, new Vector2(1, 1), new Vector2(-61, -43), new Vector2(700, 64), 60, osd, TextAlignmentOptions.TopRight, "0");
@@ -632,7 +638,7 @@ namespace Cuisine
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             t.font = font; t.fontSize = fs; t.color = c; t.alignment = align;
             t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false;
-            t.characterSpacing = 4;
+            t.characterSpacing = 0;
             return t;
         }
 

@@ -26,6 +26,8 @@ namespace Cuisine
         public float lift = .5f;
         [Tooltip("Face / Wall : profondeur du dessin (juste devant le meuble ou le mur)")]
         public float drawZ = .05f;
+        [Tooltip("Dessin du sang sur un meuble : 0 main, 1 coulures depuis le bord, 2 éclaboussure qui coule, 3 projections. -1 = au hasard")]
+        public int drawing = -1;
         public Renderer decal;
         public Renderer ring;
         [HideInInspector] public bool done;
@@ -41,16 +43,6 @@ namespace Cuisine
             max = hp;
             decalMat = decal.material;
             ringMat = ring.material;
-            // la tache : une éclaboussure de sang rouge foncé (image peinte), à la place de la tache générée
-            var tex = BloodTex;
-            if (tex)
-            {
-                decalMat.SetTexture("_BaseMap", tex); decalMat.mainTexture = tex;
-                decalMat.SetColor("_BaseColor", Color.white);
-                if (decalMat.HasProperty("_Cutoff")) decalMat.SetFloat("_Cutoff", .3f);
-                baseEmission = CuisineArt.Hex("#6a0a0c");
-            }
-            else baseEmission = decalMat.GetColor("_BaseColor");
             ringColor = ringMat.GetColor("_BaseColor");
             // tache posée sur un meuble (baignoire, lavabo, plan de travail…) : elle est dessinée sur la FACE AVANT du meuble,
             // face à la caméra, un peu sous le dessus. On la frotte toujours debout sur le meuble.
@@ -58,12 +50,25 @@ namespace Cuisine
             OnFront = m != Mount.Floor;
             if (mount == Mount.Auto && OnFront) { viewDy = -Mathf.Min(.55f, Y * .48f); viewZ = transform.position.z - .12f; }  // sous le dessus du meuble
             else if (OnFront) { viewDy = lift; viewZ = drawZ; }
+            int look = OnFront && drawing >= 0 ? drawing : Mathf.Abs(Mathf.RoundToInt(transform.position.x * 7)) % 3;
+            runs = OnFront && look == 1;
+            blood = Blood(OnFront, look);
+            if (blood)
+            {
+                // le sang teinte la surface au lieu de la recouvrir (voir SangImbibe.shader)
+                decalMat = BloodMaterial(blood);
+                decal.sharedMaterial = decalMat;
+                decal.sortingOrder = OnFront ? 40 : 0;   // au mur : sur les couches peintes ; au sol : derrière ce qui est devant (poteau)
+                film = decalMat.GetColor(FilmId);
+                if (OnFront) SoakInto();
+            }
+            else baseEmission = decalMat.GetColor("_BaseColor");
             viewSize = OnFront ? Mathf.Min(size, m == Mount.Wall ? .8f : .7f) : size;
             if (OnFront)
             {
                 float lz = viewZ - transform.position.z;
                 decal.transform.localPosition = new Vector3(0, viewDy, lz);
-                decal.transform.localRotation = Quaternion.Euler(0, 0, Random.Range(0, 360f));
+                decal.transform.localRotation = Quaternion.identity;   // les coulures vont vers le bas
                 ring.transform.localPosition = new Vector3(0, viewDy, lz - .01f);
                 ring.transform.localRotation = Quaternion.identity;
             }
@@ -86,8 +91,15 @@ namespace Cuisine
         public void Refresh()
         {
             float k = Mathf.Max(.25f, hp / max);
-            baseScale = viewSize * k * (BloodTex ? 1.35f : 1);   // l'éclaboussure ne remplit pas toute l'image : un peu plus grande
+            // le sang part au lavage : il pâlit, et ne rétrécit qu'un peu
+            float spread = blood ? (k < 1 ? Mathf.Lerp(.75f, 1, k) : k) * 1.85f : k;   // la tache ne remplit pas toute l'image : un peu plus grande
+            baseScale = viewSize * spread;
+            if (blood) decalMat.SetFloat("_Amount", Mathf.Clamp01(Mathf.Lerp(.15f, 1, k)));
             decal.transform.localScale = new Vector3(baseScale, baseScale, 1);
+            // au mur, la flaque est dans le haut de l'image : on la garde au centre du rond, les coulures dépassent dessous
+            if (OnFront && blood) { var p = decal.transform.localPosition; p.y = Mathf.Max(viewDy - .14f * baseScale, Mathf.Min(viewDy, .48f * baseScale - Y));   // sans dépasser le sol
+                if (runs) p.y = viewDy + viewSize * .61f - .47f * baseScale;   // les coulures partent toujours du bord du meuble
+                decal.transform.localPosition = p; }
             ringScale = (viewSize + .14f) * Mathf.Max(1, k);   // le cercle garde sa taille quand la tache rétrécit
             ring.transform.localScale = new Vector3(ringScale, ringScale, 1);
         }
@@ -126,22 +138,44 @@ namespace Cuisine
             }
         }
 
-        static Texture2D bloodTex;
-        static bool bloodTried;
-        static Texture2D BloodTex
+        // le sang (Resources/Taches) : trois dessins avec des coulures pour les murs et les meubles, trois flaques pour le sol
+        Texture2D blood;
+        bool runs;
+
+        // sur quel meuble est la tache : son image sert à découper le sang à sa forme et à garder son relief
+        void SoakInto()
         {
-            get
+            SpriteRenderer best = null; float area = 1e9f;
+            float x = X, y = Y + viewDy;
+            foreach (var s in FindObjectsByType<SpriteRenderer>(FindObjectsSortMode.None))
             {
-                if (!bloodTried) { bloodTried = true; bloodTex = Resources.Load<Texture2D>("Taches/tache_sang"); }
-                return bloodTex;
+                if (!s.sprite || s.GetComponentInParent<Stain>()) continue;
+                var b = s.bounds; float a = b.size.x * b.size.y;
+                if (b.center.z > 1 || a > 40 || a >= area || x < b.min.x || x > b.max.x || y < b.min.y || y > b.max.y) continue;
+                best = s; area = a;
             }
+            if (!best) return;
+            var r = best.bounds;
+            decalMat.SetTexture("_Objet", best.sprite.texture);
+            decalMat.SetVector("_Cadre", new Vector4(r.min.x, r.min.y, 1 / r.size.x, 1 / r.size.y));
         }
+
+        Color film;
+        static readonly int FilmId = Shader.PropertyToID("_Film");
+        public static Material BloodMaterial(Texture2D tex)
+        {
+            var m = new Material(Resources.Load<Shader>("Taches/SangImbibe"));
+            m.SetTexture("_BaseMap", tex);
+            return m;
+        }
+        public static Texture2D Blood(bool wall, int i) => Resources.Load<Texture2D>("Taches/sang_" + (wall ? "mur_" : "sol_") + i % (wall ? 4 : 3));
 
         // sang séché : plus sombre et presque sans reflet
         public void MarkDried()
         {
             dried = true;
-            decalMat.SetColor("_BaseColor", BloodTex ? new Color(.55f, .42f, .4f, 1) : new Color(.45f, .3f, .28f, 1));
+            if (blood) { film *= .5f; return; }
+            decalMat.SetColor("_BaseColor", new Color(.45f, .3f, .28f, 1));
             baseEmission *= .2f;
         }
 
@@ -153,6 +187,14 @@ namespace Cuisine
             ring.transform.localScale = new Vector3(ringScale * k, ringScale * k, 1);
             var c = ringColor; c.a = .25f + .6f * pulse;
             ringMat.SetColor("_BaseColor", c);
+            if (blood)
+            {
+                // elle luit un peu sur le temps, sans bouger : elle fait partie du décor
+                var f = film * (.8f + .22f * pulse);
+                if (alarm) f += ringColor * (.1f + .2f * pulse);
+                decalMat.SetColor(FilmId, f);
+                return;
+            }
             var glow = baseEmission * (.2f + .6f * pulse);
             if (alarm) glow += ringColor * (.2f + .4f * pulse);
             decalMat.SetColor("_EmissionColor", glow);

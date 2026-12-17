@@ -2084,7 +2084,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 0.78, y: 0.78, z: 0.78}
+  m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1340223098}
@@ -2105,13 +2105,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Cuisine.KillerRig
   sprite: {fileID: 1340223098}
   spriteRenderer: {fileID: 1340223099}
-  eyeGlow: {fileID: 1505640174}
+  eyeGlow: {fileID: 0}
   eyeColor: {r: 1, g: 0.3, b: 0.38, a: 1}
   eyeIntensity: 1
-  tint: {r: 0.82, g: 0.64, b: 0.62, a: 1}
-  frames: 4
-  stride: 2.6
-  jitter: 1
+  tint: {r: 1, g: 1, b: 1, a: 1}
+  frames: 12
+  stride: 3
+  jitter: 0.5
+  runSheet: 1
 --- !u!1 &457011346
 GameObject:
   m_ObjectHideFlags: 0
@@ -9686,6 +9687,7 @@ MonoBehaviour:
   soapLight: {fileID: 1402693785}
   killer: {fileID: 437059546}
   killerLight: {fileID: 753639464}
+  exitLight: {fileID: 0}
   wood: {fileID: 2100000, guid: 08d6ad2f96ec842529321d3cf8f56a3d, type: 2}
   dark: {fileID: 2100000, guid: b4e1083d9a7694c92a5441a78d47e5fc, type: 2}
   doorLit: {fileID: 2100000, guid: eb0531856d5ed42c59c48f5fae78709c, type: 2}
@@ -11105,8 +11107,8 @@ Transform:
   m_GameObject: {fileID: 1340223097}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 2.15, z: 0}
-  m_LocalScale: {x: 1.075, y: 4.3, z: 1}
+  m_LocalPosition: {x: 0, y: 1.95, z: 0}
+  m_LocalScale: {x: 1.8687501, y: 3.9, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1505640173}
@@ -11137,7 +11139,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 627047ac85e9543f8b08fc663a557f2c, type: 2}
+  - {fileID: 2100000, guid: e0f4a5b8ff54149628ff582b03160451, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -11823,7 +11825,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1505640173
 Transform:
   m_ObjectHideFlags: 0

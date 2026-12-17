@@ -8,11 +8,11 @@ namespace Cuisine
     public static class RoomRank
     {
         // pièces montrées sur l'écran d'attente, dans l'ordre de la partie (titres des pièces)
-        public static readonly string[] Rooms = { "SALLE DE BAIN", "CUISINE" };
+        public static readonly string[] Rooms = { "SALLE DE BAIN", "SALON" };
 
         public const float S = .90f, A = .75f, B = .55f;
         public static string Of(float accuracy) => accuracy >= S ? "S" : accuracy >= A ? "A" : accuracy >= B ? "B" : "C";
-        public static string Color(string rank) => rank == "S" ? "#f2c94c" : rank == "A" ? "#7cc8ff" : rank == "B" ? "#cfcab8" : rank == "C" ? "#c46a5a" : "#6a6460";
+        public static string Color(string rank) => rank == "S" ? "#e23b33" : rank == "A" ? "#f1eeea" : rank == "B" ? "#cfcab8" : rank == "C" ? "#9a9692" : "#6a6460";
 
         static int Value(string r) => string.IsNullOrEmpty(r) ? -1 : "CBAS".IndexOf(r);
         static string DayKey(string room) => "rang-" + room + "-nuit" + DailyNight.Number;
@@ -31,7 +31,7 @@ namespace Cuisine
             return today;
         }
 
-        // « SALLE DE BAIN A · CUISINE — » (lettres en couleur, texte riche TextMeshPro)
+        // « SALLE DE BAIN A · SALON — » (lettres en couleur, texte riche TextMeshPro)
         public static string Line(bool today)
         {
             var sb = new System.Text.StringBuilder();

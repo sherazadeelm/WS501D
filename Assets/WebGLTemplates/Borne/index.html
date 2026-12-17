@@ -9,14 +9,17 @@
       /* rendu interne fixe en 1920×1080, mis à l'échelle de la fenêtre sans déformer (bandes noires si besoin) */
       #unity-canvas { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; background: #000;
                       transform: translate(-50%, -50%) scale(var(--echelle, 1)); transform-origin: center; outline: none; }
-      #chargement { position: absolute; left: 50%; top: 50%; width: 480px; height: 6px; margin: -3px 0 0 -240px; background: #1a1a1a; }
+      /* écran de chargement : l'image du manoir en 640×360, agrandie ×3 en pixels nets comme le décor du jeu, et la barre en bas */
+      #chargement { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; background: #000 url("chargement.png") center / 100% 100% no-repeat;
+                    image-rendering: pixelated; transform: translate(-50%, -50%) scale(var(--echelle, 1)); transform-origin: center; }
+      #chargement section { position: absolute; left: 50%; bottom: 36px; width: 720px; height: 12px; margin-left: -360px; background: #2a2a2a; }
       #chargement div { width: 0; height: 100%; background: #e3202c; }
       #erreur { position: absolute; left: 0; right: 0; top: 45%; color: #ff8a8f; font: 20px monospace; text-align: center; display: none; }
     </style>
   </head>
   <body>
     <canvas id="unity-canvas" width="1920" height="1080" tabindex="-1"></canvas>
-    <div id="chargement"><div></div></div>
+    <div id="chargement"><section><div></div></section></div>
     <div id="erreur"></div>
     <script>
       var canvas = document.querySelector("#unity-canvas");

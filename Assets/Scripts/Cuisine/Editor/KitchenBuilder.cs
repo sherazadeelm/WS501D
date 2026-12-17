@@ -57,22 +57,7 @@ namespace Cuisine.EditorTools
 
             var decor = new GameObject("Decor").transform;
             var spriteMat = SaveMat("CalquePeint", new Material(Shader.Find("Sprites/Default")));
-            var d2 = KitchenDecor2D.Build(decor, spriteMat);
-            var bulbs = new List<Bulb>();
-            foreach (var x in new[] { 13f, 31f, 50f }) bulbs.Add(MakeBulb(decor, "Ampoule", new Vector3(x, 3.4f, 1.5f), CuisineArt.Hex("#ffe6a0"), 3.2f, 15f));
-            var salonBulb = MakeBulb(decor, "AmpouleSalon", new Vector3(38.5f, 3f, 6.6f), CuisineArt.Hex("#ffe0a8"), 2.2f, 9f);
-            BuildProbes(decor);
-
             var gameplay = new GameObject("Gameplay").transform;
-            var stains = new List<Stain>();
-            void S(float x, float y, float hp, string col, bool fin = false) => stains.Add(MakeStain(gameplay, x, y, hp, col, fin));
-            S(4, 0, 2, "#5f7d12"); S(8.6f, 0, 3, "#7a1121"); S(15.4f, 1.05f, 2, "#4d6b0e"); S(18.4f, 1.05f, 2, "#7a1121");
-            S(26.4f, .92f, 2, "#6a0f1d"); S(31.4f, 0, 3, "#5f7d12"); S(38.5f, 0, 2, "#7a1121"); S(46.1f, .9f, 2, "#4d6b0e");
-            S(50.6f, 0, 3, "#7a1121"); S(54.4f, 0, 4, "#9a0f1c", true);
-            foreach (var x in new[] { 6.4f, 33.4f, 48.6f }) MakeWater(gameplay, x, 0);
-            MakeBottle(gameplay, 17, 1.05f); MakePlates(gameplay, 35.2f, 0); MakeBottle(gameplay, 48.6f, 0);
-            var radio = MakeRadio(gameplay, 12.2f, 1.05f);
-            var door = d2.endDoor; var doorPlat = d2.endDoorWall;
 
             var soap = BuildSoap(out var soapLight);
             var killer = BuildKiller(out var head);
@@ -102,8 +87,9 @@ namespace Cuisine.EditorTools
             var fx = BuildFx(jeu.transform);
             game.controls = controls; game.clock = clock; game.sfx = sfx; game.soap = soap; game.cam = cc; game.director = dir; game.fx = fx;
             cc.game = game;
-            dir.game = game; dir.killer = killer; dir.killerHead = head; dir.endDoor = door; dir.endDoorPlat = doorPlat;
-            dir.salonBulb = salonBulb; dir.soapLight = soapLight; dir.bulbs = bulbs.ToArray(); dir.windowX = 38.5f;
+            dir.game = game; dir.killer = killer; dir.killerHead = head; dir.soapLight = soapLight;
+            // le décor, les taches et la caméra : le salon, qui remplace la cuisine
+            SalonDecor2D.Install(decor, gameplay, spriteMat, soap, cc, game, dir);
 
             game.hud = BuildHud(tex, game);
             new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));

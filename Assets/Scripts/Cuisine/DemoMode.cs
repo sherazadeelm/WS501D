@@ -21,13 +21,16 @@ namespace Cuisine
         public static bool StartNow;
 
         [Tooltip("Secondes sur l'écran d'attente avant que la démo commence")]
-        public float delay = 6f;
+        public float delay = 15f;
+        [Tooltip("Durée de la démo avant de revenir à l'écran titre")]
+        public float length = 20f;
 
         CuisineGame game;
         InputActionMap map;
         // temps passé sur l'écran d'attente, compté image par image : au lancement, Time.unscaledTime fait un saut
         // de plusieurs secondes (chargement), ce qui lançait la démo presque tout de suite
-        float waited;
+        float waited, played;
+        bool leaving;   // retour au titre en cours (fondu)
         TextMeshProUGUI cta, caption, board;
         UnityEngine.UI.Image boardBack;
 
@@ -40,8 +43,8 @@ namespace Cuisine
             cta = MakeText("DemoAppel", root, g.hud.font, 54, new Vector2(0, -60), new Vector2(1600, 70));
             caption = MakeText("DemoLegende", root, g.hud.font, 40, new Vector2(0, -135), new Vector2(1600, 60));
             TitleFont.Use(cta);
-            cta.color = CuisineArt.Hex("#f2c94c");
-            caption.color = CuisineArt.Hex("#bfe3ff");
+            cta.color = CuisineArt.Hex("#f1eeea");
+            caption.color = CuisineArt.Hex("#f1eeea");
             cta.text = caption.text = "";
             // tableau des rangs de l'écran d'attente : meilleur rang du jour et record de la borne
             // un fond sombre derrière, pour le lire sur le décor (une seule image, sans transparence plein écran)
@@ -54,7 +57,7 @@ namespace Cuisine
             board = MakeText("RangsAttente", root, g.hud.font, 44, new Vector2(0, -636), new Vector2(1600, 160));
             board.color = CuisineArt.Hex("#e8e2d6");
             board.lineSpacing = 12;
-            board.text = "<color=#f2c94c>MEILLEURS RANGS · " + DailyNight.Label + "</color>\n" + RoomRank.Line(true)
+            board.text = "<color=#f1eeea>MEILLEURS RANGS · " + DailyNight.Label + "</color>\n" + RoomRank.Line(true)
                        + "\n<size=80%><color=#cfc6b8>RECORD DE LA BORNE   " + RoomRank.Line(false) + "</color></size>";
         }
 
@@ -69,6 +72,8 @@ namespace Cuisine
         void Update()
         {
             if (game == null) return;
+            // un appui pendant le fondu de retour au titre compte aussi : on arrive à l'histoire
+            if (leaving) { if (StartGate.AnyPressed(map)) StartNow = true; return; }
             if (!Active)
             {
                 cta.text = caption.text = "";
@@ -79,6 +84,8 @@ namespace Cuisine
 
             // n'importe quel bouton ou un coup de stick : on joue pour de vrai
             if (StartGate.AnyPressed(map)) { Exit(); return; }
+            played += Mathf.Min(Time.unscaledDeltaTime, .1f);
+            if (played >= length && !SceneFader.Busy) { BackToTitle(); return; }
 
             board.enabled = boardBack.enabled = false;
             bool blink = Mathf.FloorToInt(Time.unscaledTime / .6f) % 2 == 0;
@@ -110,6 +117,18 @@ namespace Cuisine
             caption.text = text;
         }
 
+        // personne n'a appuyé : on remontre l'écran titre, en boucle, jusqu'au retour au menu de la borne (60 s sans action)
+        void BackToTitle()
+        {
+            leaving = true; Active = false; Move = 0;
+            cta.text = caption.text = "";
+            ArcadeExit.KeepIdle = true;   // recharger la pièce n'est pas une action de joueur
+            Debug.Log("[Démo] retour au titre");
+            game.sfx.StopMusic();
+            CuisineGame.CarryScore = 0;
+            SceneFader.Load(SceneManager.GetActiveScene().name);
+        }
+
         void Exit()
         {
             Active = false; Move = 0; StartNow = true;
@@ -132,7 +151,7 @@ namespace Cuisine
             var t = go.AddComponent<TextMeshProUGUI>();
             t.font = font; t.fontSize = size; t.alignment = TextAlignmentOptions.Center;
             t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false;
-            t.characterSpacing = 4;
+            t.characterSpacing = 0;
             return t;
         }
     }
