@@ -220,8 +220,8 @@ namespace Cuisine
             foreach (var r in rings)
             {
                 var s = r.stain; var m = r.mark;
-                // pas de rond quand la tache est propre, ni pendant qu'on la frotte (le cercle doré de la tache prend le relais)
-                bool on = play && s && !s.done && !(game.echo.Active && game.echo.stain == s && !game.echo.Armed);
+                // le rond reste jusqu'à ce que la tache soit propre
+                bool on = play && s && !s.done;
                 m.root.gameObject.SetActive(on);
                 if (!on) continue;
                 if (m.frames == null) m.frames = RingFrames(rings.IndexOf(r) * 13);

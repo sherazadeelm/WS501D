@@ -77,6 +77,8 @@ namespace Cuisine
                 ring.transform.localRotation = Quaternion.Euler(tilt, 0, 0);
             }
             ringMat.SetTexture("_BaseMap", RingTex); ringMat.mainTexture = RingTex;
+            // le cercle jaune ne s'affiche plus : le rond au feutre (Doodles) marque la tache, et se cale sur ce cercle
+            ring.enabled = false;
             Refresh();
         }
 
