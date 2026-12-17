@@ -46,6 +46,16 @@ namespace Cuisine
                     }
             }
 
+            // ombre noire d'un pixel en bas à droite de chaque pixel plein : lisible sur n'importe quel décor
+            public void Shadow(float alpha = .75f)
+            {
+                var src = (Color[])px.Clone();
+                var sh = new Color(0, 0, 0, alpha);
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                        if (src[I(x, y)].a >= .5f && Get(x + 1, y + 1).a < .05f) Px(x + 1, y + 1, sh);
+            }
+
             public Sprite ToSprite(string name, bool repeat = false)
             {
                 var t = new Texture2D(W, H, TextureFormat.RGBA32, false)
@@ -68,6 +78,16 @@ namespace Cuisine
             var p = new Painter(rows[0].Length + 2 * m, rows.Length);
             p.Rows(rows, m, 0, pal);
             if (fringe) p.Fringe();
+            return p.ToSprite(name);
+        }
+
+        // un dessin en lignes avec une ombre noire (pas de décalage rouge / cyan : les notes gardent leur couleur franche).
+        // Même marge à gauche que Art, pour se placer pareil ; l'ombre déborde d'un pixel à droite et en bas.
+        public static Sprite ArtShadow(string name, string[] rows, Dictionary<char, Color> pal)
+        {
+            var p = new Painter(rows[0].Length + 2, rows.Length + 1);
+            p.Rows(rows, 1, 0, pal);
+            p.Shadow();
             return p.ToSprite(name);
         }
 
