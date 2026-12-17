@@ -218,7 +218,7 @@ namespace Cuisine
             lUlti.Alpha = g.allowGrandBain ? 1 : .3f;
 
             // indication en haut de l'écran
-            hint.Text = g.phase == CuisineGame.Phase.Play && !MessageShowing && !DemoMode.Active ? Hint(t) : "";   // jamais par-dessus un autre message
+            ShowHint(g.phase == CuisineGame.Phase.Play && !MessageShowing && !DemoMode.Active ? Hint(t) : (HintIcon.None, ""));   // jamais par-dessus un autre message
 
             // signal « frappe maintenant »
             // ancien signal « frappe maintenant » : remplacé par la partition quand les motifs sont actifs
@@ -285,7 +285,6 @@ namespace Cuisine
             bannerTitle.Alpha = Mathf.MoveTowards(bannerTitle.Alpha, ba, dt / .25f);
             bannerSub.Alpha = bannerTitle.Alpha;
             FitStrip(bannerStrip, bannerSub, bannerSub.Alpha);
-            FitStrip(hintStrip, hint, hint.Alpha);
 
             // éclair plein écran et vignette rouge selon la menace
             flashA = Mathf.Max(0, flashA - dt / .45f);
@@ -425,36 +424,99 @@ namespace Cuisine
             r.anchoredPosition = lp;
         }
 
-        string Hint(double t)
+        // ---------------- aide du haut : un picto en pixel art, suivi au besoin d'un bouton de la borne ou d'une flèche
+        public enum HintIcon { None, Water, Lock, Radio, Fragile, Bubble, Hidden, Stain, Door }
+        static Sprite[] hintSprites;
+        Image hintIcon;
+        Vector2 hintBase;
+        const int IconScale = 5;   // un pixel du picto = 5 px de l'écran (à la taille du texte)
+
+        (HintIcon icon, string text) Hint(double t)
         {
             var g = game; var s = g.soap; var near = g.NearStain();
-            string KA = scrubLabel, KB = powerLabel;
+            string KA = Pad.Scrub, KB = Pad.Power;
             bool nearRadio = g.radio && g.radio.on && Mathf.Abs(s.X - g.radio.X) < 1.6f && Mathf.Abs(s.Y - 1.05f) < .35f;
             var fin = g.stains.FirstOrDefault(x => x.final);
-            if (g.alertUntil > 0) return "IL ARRIVE…";
-            if (g.director.WatchActive(t)) return "";
-            if (fin && g.FinalLocked && Mathf.Abs(s.X - fin.X) < 2.6f) return "LA GRANDE FLAQUE… NETTOIE D'ABORD TOUT LE RESTE";
-            if (near && near.final) return $"{KA} · LA GRANDE FLAQUE : QUAND ELLE PART, COURS";
-            if (nearRadio) return $"{KA} · ÉTEINS LA RADIO";
-            if (g.radio && g.radio.on) return "LA RADIO FAIT DU BRUIT · SAUTE SUR LE PLAN DE TRAVAIL POUR L'ÉTEINDRE";
-            if (near && g.water < 8) { var w = g.NearestWater(); return "TROP SEC · VA TE MOUILLER DANS LA FLAQUE " + (w && w.X < s.X ? "<" : ">"); }
-            if (near && g.usePatterns) return "";
-            if (near) return $"{KA} · FROTTE SUR LE TEMPS{(g.water >= 8 ? " · MOUSSE ACTIVE" : "")}  ({Mathf.Max(0, Mathf.CeilToInt(near.hp))} restants)";
+            string Toward(float x) => x < s.X ? "<" : ">";
+            if (g.alertUntil > 0) return (HintIcon.None, "IL ARRIVE…");
+            if (g.director.WatchActive(t)) return (HintIcon.None, "");
+            // la grande flaque, fermée tant que le reste n'est pas propre ; ouverte : on la frotte, puis on court à la porte
+            if (fin && g.FinalLocked && Mathf.Abs(s.X - fin.X) < 2.6f) return (HintIcon.Lock, "");
+            if (near && near.final) return (HintIcon.Door, KA);
+            if (nearRadio) return (HintIcon.Radio, KA);
+            if (g.radio && g.radio.on) return (HintIcon.Radio, Pad.Up);
+            if (near && g.water < 8) { var w = g.NearestWater(); return (HintIcon.Water, w ? Toward(w.X) : ""); }
+            if (near && g.usePatterns) return (HintIcon.None, "");
+            if (near) return (HintIcon.Stain, KA);
             if (g.Calm && near == null)
             {
                 // début de la partie : on montre où aller
                 var first = g.stains.Where(x => !x.done && !x.final).OrderBy(x => Mathf.Abs(x.X - s.X)).FirstOrDefault();
-                if (first) return first.X < s.X ? "< VA SUR LA TACHE DE SANG" : "VA SUR LA TACHE DE SANG >";
+                if (first) return (HintIcon.Stain, Toward(first.X));
             }
-            if (g.allowGrandBain && g.ulti >= 100) return $"{KB} · GRAND BAIN PRÊT (TRÈS BRUYANT)";
-            if (!s.Crouch && g.props.Any(p => !p.fallen && Mathf.Abs(p.X - s.X) < 1.8f && Mathf.Abs(p.Y - s.Y) < .5f)) return "OBJET FRAGILE · BAISSE-TOI OU SAUTE PAR-DESSUS";
-            if (g.onWater) return g.water >= 100 ? "PLEIN D'EAU · VA FROTTER LES TACHES" : "LE SAVON BOIT…";
-            if (g.noise > 65 && t >= g.bubbleUntil) return $"TROP DE BRUIT · {KB} BULLE DE SILENCE";
-            if (t < g.bubbleUntil) return "BULLE DE SILENCE ACTIVE";
-            if (s.Hidden) return "CACHÉ SOUS LA TABLE · LE BRUIT BAISSE";
-            if (g.water < 8) { var w = g.NearestWater(); return "SAVON SEC · VA DANS LA FLAQUE " + (w && w.X < s.X ? "<" : ">"); }
-            if (g.stains.Any(x => !x.done && x.Y > s.Y + .5f && Mathf.Abs(x.X - s.X) < 4.5f)) return "UNE TACHE EN HAUTEUR · " + Pad.Up + " POUR SAUTER SUR LES MEUBLES";
-            return "";
+            if (!s.Crouch && g.props.Any(p => !p.fallen && Mathf.Abs(p.X - s.X) < 1.8f && Mathf.Abs(p.Y - s.Y) < .5f)) return (HintIcon.Fragile, Pad.Down + "  " + Pad.Up);
+            if (g.onWater) return (g.water >= 100 ? HintIcon.Stain : HintIcon.None, "");
+            if (g.noise > 65 && t >= g.bubbleUntil) return (HintIcon.Bubble, KB);
+            if (t < g.bubbleUntil) return (HintIcon.None, "");
+            if (s.Hidden) return (HintIcon.Hidden, "");
+            if (g.water < 8) { var w = g.NearestWater(); return (HintIcon.Water, w ? Toward(w.X) : ""); }
+            if (g.stains.Any(x => !x.done && x.Y > s.Y + .5f && Mathf.Abs(x.X - s.X) < 4.5f)) return (HintIcon.Stain, Pad.Up);
+            return (HintIcon.None, "");
+        }
+
+        // le picto à gauche du texte, le tout centré, sur la même bande noire
+        void ShowHint((HintIcon icon, string text) h)
+        {
+            if (!hintIcon)
+            {
+                MakeHintSprites();
+                hintBase = hint.Rect.anchoredPosition;
+                hintIcon = PixelArt.Img("PictoAide", hint.transform.parent, null, Color.white);
+                var r = hintIcon.rectTransform;
+                r.anchorMin = r.anchorMax = hint.Rect.anchorMin; r.pivot = new Vector2(.5f, 1);
+                r.SetSiblingIndex(hint.transform.GetSiblingIndex() + 1);
+            }
+            hint.Text = h.text;
+            bool icon = h.icon != HintIcon.None;
+            hintIcon.enabled = icon;
+            float tw = string.IsNullOrEmpty(h.text) ? 0 : hint.main.GetRenderedValues(false).x;
+            if (tw <= 0 || tw > 4000) tw = 0;
+            var sp = icon ? hintSprites[(int)h.icon] : null;
+            float iw = icon ? sp.rect.width * IconScale : 0, ih = icon ? sp.rect.height * IconScale : 0, gap = icon && tw > 0 ? 24 : 0;
+            float total = iw + gap + tw, left = hintBase.x - total / 2;
+            hint.Rect.anchoredPosition = new Vector2(left + iw + gap + tw / 2, hintBase.y);
+            FitStrip(hintStrip, hint, hint.Alpha);
+            if (!icon) return;
+            hintIcon.sprite = sp;
+            hintIcon.rectTransform.sizeDelta = new Vector2(iw, ih);
+            hintIcon.rectTransform.anchoredPosition = new Vector2(left + iw / 2, hintBase.y - 2);
+            // l'eau qui manque clignote
+            hintIcon.color = h.icon == HintIcon.Water && Mathf.FloorToInt(Time.time * 3) % 2 == 0 ? new Color(1, 1, 1, .35f) : Color.white;
+            // la bande noire passe derrière le picto et le texte
+            hintStrip.enabled = true;
+            hintStrip.rectTransform.anchoredPosition = new Vector2(hintBase.x, hintBase.y + 6);
+            hintStrip.rectTransform.sizeDelta = new Vector2(total + 56, Mathf.Max(ih, tw > 0 ? hintStrip.rectTransform.sizeDelta.y - 18 : 0) + 18);
+            hintStrip.color = new Color(0, 0, 0, .6f * hint.Alpha);
+        }
+
+        static void MakeHintSprites()
+        {
+            if (hintSprites != null && hintSprites[1]) return;
+            string[][] art =
+            {
+                null,
+                new[] { "....#....", "...#.#...", "..#...#..", ".#.....#.", "#.......#", "#.......#", "#.......#", ".#.....#.", "..#####.." },   // eau
+                new[] { "..#####..", ".#.....#.", ".#.....#.", "#########", "#########", "####.####", "####.####", "#########", "#########" }, // cadenas
+                new[] { "......#..", ".....#...", "#########", "#.......#", "#.###.#.#", "#.#.#...#", "#.###.#.#", "#.......#", "#########" }, // radio
+                new[] { "#.......#", "#.......#", ".#.....#.", ".#.....#.", "..#####..", "....#....", "....#....", "....#....", "..#####.." }, // verre fragile
+                new[] { "..#####..", ".#.....#.", "#..##...#", "#.#.....#", "#.......#", "#.......#", "#.......#", ".#.....#.", "..#####.." }, // bulle
+                new[] { ".........", ".........", "#.......#", ".#.....#.", "..#####..", ".#.#.#.#.", ".........", ".........", "........." }, // œil fermé
+                new[] { "..#...#..", ".###.##..", "#######.#", ".######..", "########.", ".#######.", "..#####.#", ".#..##...", "........." }, // tache
+                new[] { "#######..", "#.....#..", "#.....#..", "#.....#.#", "#...#.#..", "#.....#..", "#.....#..", "#.....#..", "#######.." }, // porte
+            };
+            string[] col = { null, "#6fdcff", "#d9d2c0", "#ff9a3c", "#bfe6ff", "#c9b4ff", "#f4f1e8", "#d8262e", "#d9d2c0" };
+            hintSprites = new Sprite[art.Length];
+            for (int i = 1; i < art.Length; i++) hintSprites[i] = PixelArt.Art("Picto" + (HintIcon)i, art[i], PixelArt.Pal(('#', col[i])));
         }
 
         // ---------------- construction (appelée par le constructeur de scène, dans l'éditeur) ----------------

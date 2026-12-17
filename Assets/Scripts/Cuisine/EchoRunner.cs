@@ -115,11 +115,11 @@ namespace Cuisine
                 g.sfx.ScheduleSfx("plic" + (i % 6), at);
                 if (notes[i].n.h > 0) g.sfx.ScheduleSfx("stream", at, .8f);
             }
-            // une règle à la fois : chaque nouveauté est expliquée la première fois qu'on la rencontre
-            string key = g.hud.scrubLabel;
-            if (CuisineGame.Learn("echoTuto")) g.hud.Banner("FROTTE EN RYTHME", $"Appuie sur {key} en même temps que chaque goutte du robinet", 3.6f, "#7cc8ff", true);
-            else if (pattern.HasHold && CuisineGame.Learn("holdTuto")) g.hud.Banner("NOTE LONGUE", $"Garde {key} enfoncé tant que la barre bleue dure", 3.4f, "#bfe6ff", true);
-            else if (s.dried && CuisineGame.Learn("driedTuto")) g.hud.Banner("SANG SÉCHÉ", "Seuls les PARFAIT comptent : frappe pile sur la goutte", 3.4f, "#c46a5a", true);
+            // une règle à la fois : la première fois qu'on rencontre une nouveauté (frapper, tenir, le sang séché),
+            // le bouton de la borne s'enfonce au-dessus de la cible au moment où il faut appuyer (et reste enfoncé pour une note longue)
+            bool first = CuisineGame.Learn("echoTuto");
+            bool coach = first || (pattern.HasHold && CuisineGame.Learn("holdTuto")) || (s.dried && CuisineGame.Learn("driedTuto"));
+            g.partition.Coach(coach);
         }
 
         // éclat de la tache : saute sur chaque note du motif (et pendant le décompte, sur chaque temps)
@@ -199,7 +199,7 @@ namespace Cuisine
             var pos = new Vector3(st.X, st.ViewY + .2f, st.ViewZ);
             if (g.water < 8)
             {
-                s.ok = false; g.sfx.Play("dry"); g.hud.Pop("TROP SEC !", "#e8b878"); g.dryHintUntil = t + 4;
+                s.ok = false; g.sfx.Play("dry"); g.partition.Judge(PatternHud.Result.Dull); g.dryHintUntil = t + 4;
                 g.fx.Burst(pos, 6, "#b89a80"); return;
             }
             if (st.dried && !perfect)

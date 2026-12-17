@@ -25,7 +25,7 @@ namespace Cuisine
                               StepRed = CuisineArt.Hex("#ff3a3a"), TickSmall = CuisineArt.Hex("#6d655a"), CellOff = CuisineArt.Hex("#333333");
 
         // ---- dessins (faits une fois, gardés d'une scène à l'autre)
-        static Sprite shellN, shellR, dropW, dropC, dropX, bodyIdle, bodyHeld, stepR, stepG, stepX, corner, tri, battery, scanline;
+        static Sprite shellN, shellR, dropW, dropC, dropX, dropG, bodyIdle, bodyHeld, stepR, stepG, stepX, corner, tri, battery, scanline;
         static Sprite[] reelF, starF, ringF, dullF;
         static Sprite missX, missEarly, missLate;
 
@@ -39,6 +39,11 @@ namespace Cuisine
         RectTransform batteryRoot;
         readonly List<Image> ticks = new List<Image>();
         TextMeshProUGUI watch;
+
+        // tuto : le bouton de la borne, au-dessus de la cible, qui s'enfonce quand il faut appuyer
+        TextMeshProUGUI coachText;
+        bool coaching, coachSteps, stepsShown;
+        public void Coach(bool on) => coaching = on;
 
         // résultat d'une frappe, dessiné sur la cible (à la place des mots PARFAIT, BIEN, COUIC…)
         public enum Result { Perfect, Good, Dull, Early, Late, Miss }
@@ -107,6 +112,9 @@ namespace Cuisine
 
             bar.gameObject.SetActive(false);
 
+            coachText = Text("Tuto", root, g.hud.font, 64, TextAlignmentOptions.Bottom, new Vector2(.5f, 0), Vector2.zero, new Vector2(200, 90));
+            coachText.text = "";
+
             watch = Text("NeBougePlus", root, g.hud.font, 92, TextAlignmentOptions.Center, new Vector2(.5f, 1), new Vector2(0, -300), new Vector2(1800, 120));
             watch.color = StepRed;
             TitleFont.Use(watch);
@@ -142,9 +150,10 @@ namespace Cuisine
 
             var ks = game.steps;
             bool steps = play && ks != null && ks.Active && d.WatchActive(t);
+            if (!steps) stepsShown = false;
             bool pattern = !steps && play && game.usePatterns && e != null && e.Active;
             bar.gameObject.SetActive(steps || pattern);
-            if (!steps && !pattern) return;
+            if (!steps && !pattern) { coachText.text = ""; return; }
 
             double beat = (t - game.clock.T0) / game.Spb;
             Spin(beat);
@@ -161,11 +170,13 @@ namespace Cuisine
             Tape(false, b);
 
             double next = double.MaxValue;
+            bool press = false;
             for (int i = 0; i < views.Count; i++)
             {
                 var v = views[i];
                 if (i >= e.notes.Count) { Hide(v); continue; }
                 var s = e.notes[i];
+                if (s.held && !s.judged) press = true;
                 float x = Target + (float)(s.n.o - b) * Pxb;
                 bool hold = s.n.h > 0;
                 if (!s.judged && !s.held && s.n.o - b > -.1) next = System.Math.Min(next, s.n.o - b);
@@ -181,10 +192,12 @@ namespace Cuisine
                 else v.body.gameObject.SetActive(false);
                 if (held) { v.head.gameObject.SetActive(false); continue; }
                 bool due = !s.judged && System.Math.Abs(t - e.NoteTime(s)) <= w;
-                Head(v, x, s.judged ? dropX : due ? dropC : dropW, 8, false);
+                Head(v, x, s.judged ? dropX : due ? dropC : e.stain.dried ? dropG : dropW, 8, false);   // sang séché : gouttes dorées
+                if (due) press = true;
             }
             Aim(next, false);
             Battery(b < 0 ? 5 - Mathf.CeilToInt((float)-b) : -1, White);
+            ShowCoach(coaching && b >= -.25, press);
         }
 
         // ---------------- ses pas, pendant qu'il regarde ----------------
@@ -193,6 +206,9 @@ namespace Cuisine
             Use(ks.steps.Count);
             Tape(true, beat);
             double w = game.clock.windowMs / 1000.0 * 1.2, next = double.MaxValue;
+            bool press = false;
+            // la première fois qu'il passe : le bouton s'enfonce sur chacun de ses pas
+            if (!stepsShown) { stepsShown = true; coachSteps = CuisineGame.Learn("stepsTuto"); }
             for (int i = 0; i < views.Count; i++)
             {
                 var v = views[i];
@@ -201,6 +217,7 @@ namespace Cuisine
                 double st = ks.StepTime(s);
                 bool past = t > st + w;
                 if (!s.used && !past) next = System.Math.Min(next, s.beat - beat);
+                if (!s.used && System.Math.Abs(t - st) <= w) press = true;
                 v.body.gameObject.SetActive(false);
                 // un pas couvert devient doré ; un pas passé sans frotter s'éteint ; l'empreinte alterne gauche / droite
                 Head(v, Target + (float)(s.beat - beat) * Pxb, s.used ? stepG : past ? stepX : stepR, 5, i % 2 == 1);
@@ -208,6 +225,18 @@ namespace Cuisine
             Aim(next, true);
             double pre = ks.FromBeat - beat;
             Battery(pre > 0 ? 5 - Mathf.CeilToInt((float)pre) : -1, StepRed);
+            ShowCoach(coachSteps && pre <= .25, press);
+        }
+
+        void ShowCoach(bool on, bool press)
+        {
+            coachText.text = on ? Pad.Button(Pad.ScrubButton) : "";
+            if (!on) return;
+            // au-dessus de la cible (là où la pile du décompte s'affichait), enfoncé de 2 pixels quand il faut appuyer
+            // le bouton allumé est en bas à gauche du bloc des 6 boutons : on décale le bloc pour le poser sur la cible
+            float x = (Target + .5f - LW / 2f) * PixelArt.P + 45;
+            coachText.rectTransform.anchoredPosition = new Vector2(x, BottomY + LH * PixelArt.P - (press ? 8 : 0));
+            coachText.color = press ? Gold : White;
         }
 
         // ---------------- résultat d'une frappe ----------------
@@ -336,6 +365,7 @@ namespace Cuisine
 
             dropW = PixelArt.Art("GoutteBlanche", DropArt, PixelArt.Pal(('#', "#f4f1e8"), ('o', "#ffffff"), ('s', "#9b9384")));
             dropC = PixelArt.Art("GoutteBleue", DropArt, PixelArt.Pal(('#', "#6fdcff"), ('o', "#d8f6ff"), ('s', "#2f8fc0")));
+            dropG = PixelArt.Art("GoutteSechee", DropArt, PixelArt.Pal(('#', "#f2c94c"), ('o', "#fff1a8"), ('s', "#a8801a")));
             dropX = PixelArt.Art("GoutteRatee", DropArt, PixelArt.Pal(('#', "#7a2a2e"), ('o', "#a84a4a"), ('s', "#4a1416")));
             stepR = PixelArt.Art("PasRouge", StepArt, PixelArt.Pal(('#', "#ff3a3a")));
             stepG = PixelArt.Art("PasDore", StepArt, PixelArt.Pal(('#', "#f2c94c")));

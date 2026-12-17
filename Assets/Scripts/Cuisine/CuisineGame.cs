@@ -485,7 +485,7 @@ namespace Cuisine
             if (usePatterns)
             {
                 // pas encore de motif : savon sec, ou le motif va commencer
-                if (water < 8) { s.hp -= .15f; UpdateStain(s); sfx.Play("dry"); hud.Pop("TROP SEC !", "#e8b878"); dryHintUntil = t + 4; fx.Burst(StainPos(s, .3f), 6, "#b89a80"); }
+                if (water < 8) { s.hp -= .15f; UpdateStain(s); sfx.Play("dry"); dryHintUntil = t + 4; fx.Burst(StainPos(s, .3f), 6, "#b89a80"); }
                 return;
             }
             var j = clock.Judge(t);
@@ -541,7 +541,7 @@ namespace Cuisine
         {
             // jauge pleine : le bouton pouvoir lance le Grand Bain (3 boutons maximum sur la borne)
             if (allowGrandBain && ulti >= 100) { Ulti(); return; }
-            if (water < bubbleCost) { sfx.Play("empty"); hud.Tip("PAS ASSEZ D'EAU : VA SUR UNE FLAQUE", "#5bb8ff"); return; }
+            if (water < bubbleCost) { sfx.Play("empty"); dryHintUntil = t + 4; return; }   // la goutte au-dessus de la flaque la plus proche rebondit
             water -= bubbleCost; bubbleUntil = t + Spb * 8;
             sfx.Play("bubble");
         }

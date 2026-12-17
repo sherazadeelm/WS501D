@@ -40,8 +40,7 @@ namespace Cuisine
         {
             if (n == radioBeat && Once("radio"))
             {
-                game.radio.Set(true);
-                game.hud.Banner("", "La radio s'est allumée toute seule… éteins-la vite !", 2.8f);
+                game.radio.Set(true);   // l'aide du haut montre la radio (et le stick pour sauter dessus)
             }
             var reg = game.stains.Where(s => !s.final).ToList();
             float f = reg.Count == 0 ? 1 : reg.Count(s => s.done) / (float)reg.Count;
