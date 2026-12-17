@@ -82,7 +82,7 @@ namespace Cuisine
 
             board.enabled = boardBack.enabled = false;
             bool blink = Mathf.FloorToInt(Time.unscaledTime / .6f) % 2 == 0;
-            cta.text = "DÉMO · APPUIE SUR UN BOUTON POUR JOUER";
+            cta.text = "DÉMO   " + Pad.Scrub;   // le bouton à presser pour jouer
             cta.alpha = blink ? 1 : .35f;
             Pilot();
         }
@@ -93,15 +93,16 @@ namespace Cuisine
             var g = game; var s = g.soap; double t = g.clock.Now;
             Move = 0;
             if (g.phase != CuisineGame.Phase.Play) { caption.text = ""; return; }
-            if (g.director.WatchActive(t)) { caption.text = g.steps.Active ? "3 · IL PASSE : NE BOUGE PLUS · FROTTE SEULEMENT SUR SES PAS" : "3 · IL PASSE : NE BOUGE PLUS"; return; }
+            // un seul message à la fois : la légende se tait quand le jeu affiche le sien (NE BOUGE PLUS, un bandeau…)
+            if (g.director.WatchActive(t) || g.hud.MessageShowing) { caption.text = ""; return; }
 
             float targetX; string text;
             var pud = g.NearestWater();
             bool thirsty = g.water < 40 || (g.onWater && g.water < 95);
             var stain = g.stains.Where(x => !x.done && !x.final && x.Y < .2f && !(x.final && g.FinalLocked))
                                 .OrderBy(x => Mathf.Abs(x.X - s.X)).FirstOrDefault();
-            if (thirsty && pud != null) { targetX = pud.X; text = "1 · LE SAVON BOIT DANS LES FLAQUES"; }
-            else if (stain != null) { targetX = stain.X; text = g.echo.Active ? "2 · IL FROTTE EN MÊME TEMPS QUE LES GOUTTES" : "2 · IL VA SUR UNE TACHE DE SANG"; }
+            if (thirsty && pud != null) { targetX = pud.X; text = "1 · IL BOIT"; }
+            else if (stain != null) { targetX = stain.X; text = g.echo.Active ? "2 · IL FROTTE SUR LES GOUTTES" : "2 · UNE TACHE"; }
             else { caption.text = ""; return; }
 
             float dx = targetX - s.X;

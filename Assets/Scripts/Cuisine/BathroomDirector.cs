@@ -82,23 +82,19 @@ namespace Cuisine
             {
                 rattleUntil = t + .35;
                 if (n == knockBeat) g.sfx.Play("knock3");
-                if (n == knockBeat) g.hud.Banner("", "… on a frappé à la porte.", 2.6f);
             }
             if (n >= stepsBeat && n < stepsBeat + 6)
             {
                 g.sfx.Play("step", .6f);
-                if (n == stepsBeat) g.hud.Banner("", "Des pas… juste au-dessus.", 2.6f);
             }
             if (n == passBeat - 2 && !doorOpen && Once("warn"))   // pièce déjà propre : on ne bloque plus le joueur qui part
             {
-                g.hud.Banner("", "Des pas dans le couloir… Ne bouge pas. Tu peux frotter, mais seulement sur ses pas.", 3.2f, "#ff4040", true);   // le titre « NE BOUGE PLUS » est déjà au centre (PatternHud)
                 StartWatch(7, 2);
             }
             if (n == passBeat && fired.Contains("warn") && Once("pass")) { kMode = KMode.Pass; passT0 = t; g.sfx.Play("step"); }
             // deuxième passage, avec un avertissement plus court
             if (n == pass2Beat - 1 && pass2Beat < game.limitBeats - 10 && !doorOpen && Once("warn2"))
             {
-                g.hud.Banner("", "Les pas reviennent…", 1.8f, "#ff4040", true);   // « NE BOUGE PLUS » est déjà au centre : pas de titre par-dessus
                 StartWatch(7, 1);
             }
             if (n == pass2Beat && Once("pass2") && fired.Contains("warn2")) { kMode = KMode.Pass; passT0 = t; g.sfx.Play("step"); }
@@ -143,27 +139,26 @@ namespace Cuisine
             g.TempoKick(caughtTempo);
             rattleUntil = t + 1.2; g.sfx.Play("slam"); g.sfx.Play("door");
             Screamer.Play(Screamer.Kind.Glitch, .45f);
-            g.hud.Banner(WatchActive(t) ? "" : "IL T'A VU !", why + " · il se rapproche : moins de temps", 2.6f, "#ff4040", true);   // pendant la surveillance, « IL T'A VU » est déjà au centre
-            g.hud.Tip("- TEMPS · LA MUSIQUE ACCÉLÈRE", "#ff4040");
+            if (!WatchActive(t)) g.hud.Banner("IL T'A VU !", "", 2.6f, "#ff4040", true);   // pendant la surveillance, « IL T'A VU » est déjà au centre ; la jauge TEMPS baisse
         }
 
-        public override void OnRoomCleared() => OpenDoor("LA PORTE S'OUVRE", "Passe dans la cuisine…");
+        public override void OnRoomCleared() => OpenDoor("LA PORTE S'OUVRE");
 
         public override void OnTimeUp()
         {
             game.sfx.Play("slam"); game.hud.Flash(.3f, "#ff0010");
             Screamer.Play(Screamer.Kind.Glitch, .4f, .7f);
-            OpenDoor("LA PORTE S'OUVRE TOUTE SEULE", "Il t'attend peut-être de l'autre côté…");
+            OpenDoor("LA PORTE S'OUVRE TOUTE SEULE");
         }
 
-        void OpenDoor(string title, string sub)
+        void OpenDoor(string title)
         {
             if (doorOpen) return;
             doorOpen = true;
             if (door) door.gameObject.SetActive(false);
             if (doorPlat) doorPlat.on = false;
             game.sfx.Play("door");
-            game.hud.Banner(title, sub, 3f, "#bfe3ff");
+            game.hud.Banner(title, "", 3f, "#bfe3ff");
         }
 
         void Update()

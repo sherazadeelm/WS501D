@@ -49,11 +49,11 @@ namespace Cuisine
             if (st > stage)
             {
                 stage = st;
-                if (st == 1) { game.hud.Banner("", "… des pas dans la pièce d'à côté. Écoute bien …", 3f); kMode = KMode.Pass; passT0 = Now; game.sfx.Play("step"); }
-                if (st == 2) { game.hud.Banner("IL TE REGARDE", "Ne bouge plus tant qu'il est à la fenêtre · frotte seulement quand il tape à la vitre", 2.6f, "#ff4040", true); kMode = KMode.Window; Scare("window"); StartWatch(5, 0); }
+                if (st == 1) { kMode = KMode.Pass; passT0 = Now; game.sfx.Play("step"); }
+                if (st == 2) { kMode = KMode.Window; Scare("window"); StartWatch(5, 0); }
                 if (st == 3)
                 {
-                    game.hud.Banner("TOUT EST PROPRE… OU PRESQUE", "Une dernière flaque, tout au fond, devant la porte. Il est juste derrière. Nettoie-la… et cours.", 3.8f, "#ff4040", true);
+                    game.hud.Banner("LA GRANDE FLAQUE", "", 3f, "#ff4040", true);   // son anneau rouge montre où elle est
                     kMode = KMode.Door; rattleUntil = Now + 1.5; game.sfx.Play("door"); game.hud.Flash(.25f, "#ff0010");
                     var fin = game.stains.FirstOrDefault(s => s.final);
                     if (fin) fin.SetRingColor(CuisineArt.Hex("#ff3030", .6f));
@@ -71,7 +71,6 @@ namespace Cuisine
                 kMode = KMode.None;
                 if (rnd) { StartWatch(RandInt(3, 7) + stage, Rand01() < .35f ? 1 : 2); nextWatchBeat = n + Paced(RandInt(12, 23) - stage * 2); }
                 else StartWatch(4 + stage, 2);
-                game.hud.Banner("", "… IL S'APPROCHE DE LA FENÊTRE", 1.8f, "#ff6a3c", true);
             }
             if (stage == 3 && n % 8 == 0) { rattleUntil = Now + .7; game.sfx.Play("door"); }
             if (stage == 1 && n % 4 == 0) { game.sfx.Play("step", .6f); if (Random.value < .5f) signUntil = Now + Spb * 2; if (Random.value < .3f) rattleUntil = Now + .8; }
@@ -105,7 +104,7 @@ namespace Cuisine
         // il t'a vu : la jauge de bruit est pleine, il arrive
         protected override void OnCaught(string why)
         {
-            game.hud.Banner(WatchActive(Now) ? "" : "IL T'A VU", why, 1.8f, "#ff4040", true);   // pendant la surveillance, déjà au centre
+            if (!WatchActive(Now)) game.hud.Banner("IL T'A VU", "", 1.8f, "#ff4040", true);   // pendant la surveillance, déjà au centre
             game.noise = 100;
             Screamer.Play(Screamer.Kind.Glitch, .4f);
         }

@@ -51,6 +51,9 @@ namespace Cuisine
         class View { public Image head, body; }
         readonly List<View> views = new List<View>();
 
+        // le message du centre (il arrive, ne bouge plus…) : prioritaire sur tous les autres
+        public bool WatchShowing => watch && watch.text.Length > 0;
+
         public void Init(CuisineGame g)
         {
             game = g;
@@ -130,8 +133,8 @@ namespace Cuisine
             if (play && d.WatchActive(t))
             {
                 bool warn = d.WatchWarning(t);
-                watch.text = warn ? "IL ARRIVE… ARRÊTE-TOI ET ÉCOUTE" : d.watchCaught ? "IL T'A VU" : game.soap.Hidden ? "CACHÉ… IL NE TE VOIT PAS" : "NE BOUGE PLUS";
-                watch.fontSize = warn ? 52 : 92;
+                watch.text = warn ? "IL ARRIVE…" : d.watchCaught ? "IL T'A VU" : game.soap.Hidden ? "CACHÉ" : "NE BOUGE PLUS";
+                watch.fontSize = warn ? 72 : 92;
                 watch.color = warn ? CuisineArt.Hex("#ff9a7a") : StepRed;
                 watch.alpha = warn && Mathf.FloorToInt(Time.time * 4) % 2 == 0 ? .35f : 1;
             }

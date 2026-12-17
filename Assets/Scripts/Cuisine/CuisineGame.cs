@@ -244,7 +244,7 @@ namespace Cuisine
             waitDsp = AudioSettings.dspTime;
             firstRoom = SceneManager.GetActiveScene().buildIndex == 0;
             if (firstRoom && Night.Level == 0) learned.Clear();
-            hud.Banner(roomTitle, firstRoom ? DailyNight.Label + " · la même maison pour tout le monde aujourd'hui\nAppuie sur " + Pad.Scrub + " ou pousse le stick " + Pad.Up : "Appuie sur un bouton", 3600f, "#ffffff");
+            hud.Banner(roomTitle, Pad.Scrub + "     " + Pad.Up, 3600f, "#ffffff");   // le titre, et les commandes en pictos
             // écran d'attente de la première pièce : la démo se lance si personne n'appuie (pas au retour de la démo)
             // retour de la démo : l'appui qui l'a arrêtée compte comme le départ (lu une seule fois, ici)
             startFromDemo = DemoMode.StartNow; DemoMode.StartNow = false;
@@ -282,8 +282,7 @@ namespace Cuisine
             nextBeat = clock.T0;
             phase = Phase.Play;
             foreach (var s in stains) s.lastHit = clock.T0;
-            hud.Banner(Night.Level > 0 ? roomTitle + " · " + Night.Label : roomTitle,
-                (Night.Level > 0 ? "Il revient. Plus vite, plus souvent. " : "") + roomIntro.Replace("HAUT", Pad.Up), 5f, "#ffffff", true);   // « HAUT » : le stick de la borne
+            hud.Banner(Night.Level > 0 ? roomTitle + " · " + Night.Label : roomTitle, "", 2f, "#ffffff", true);
         }
 
         void Update()
@@ -402,7 +401,7 @@ namespace Cuisine
             bool on = pud != null;
             if (on && !onWater && water < 95)
             {
-                sfx.Play("glug"); soap.Gulp = 1; hud.Pop("GLOU GLOU !", "#7cc8ff");
+                sfx.Play("glug"); soap.Gulp = 1;
                 fx.Burst(SoapPos(.3f), 18, "#7cc8ff"); fx.Wave(SoapPos(0), 1.8f, .45f, CuisineArt.Hex("#7cc8ff"));
                 lightBoost = 1; fullSaid = false;
             }
@@ -411,7 +410,7 @@ namespace Cuisine
                 water += pud.Take(Mathf.Min(45 * dt, 100 - water));
                 if (pud.dry) hud.Tip("FLAQUE À SEC · ELLE SE REMPLIT GOUTTE À GOUTTE", "#8bb8d8");
                 waterSfx -= dt; if (waterSfx <= 0) { sfx.PlayRandom("drip"); waterSfx = .18f; }
-                if (water >= 100 && !fullSaid) { fullSaid = true; sfx.Play("full"); hud.Pop("PLEIN D'EAU !", "#bfe8ff"); soap.Gulp = .7f; }
+                if (water >= 100 && !fullSaid) { fullSaid = true; sfx.Play("full"); soap.Gulp = .7f; }
             }
             onWater = on;
             if (on) soap.WetUntil = t + 2.5;
@@ -430,7 +429,6 @@ namespace Cuisine
                 noise = noiseCap * .45f;
                 sfx.Play("door"); sfx.Play("creak"); shake = Mathf.Max(shake, .2f); hud.Flash(.25f, "#ff0010");
                 Screamer.Play(Screamer.Kind.Glitch, .3f, .6f);
-                hud.Banner("", "Trop de bruit… il s'est rapproché : moins de temps", 2.4f, "#ff6a3c", true);
                 hud.Tip("- TEMPS · FROTTE EN RYTHME, PAS AU HASARD", "#ff6a3c");
             }
             if (alertUntil > 0 && t > alertUntil) { alertUntil = 0; StartTransition("IL ARRIVE", "heard"); return; }
@@ -454,7 +452,6 @@ namespace Cuisine
                 {
                     if (st.done || st.final || now - st.lastHit < Spb * 8 || st.hp >= st.max * 1.7f) continue;
                     st.hp = Mathf.Min(st.max * 1.7f, st.hp + .3f); st.Refresh();
-                    if (Once("spread")) hud.Banner("LE SANG S'ÉTALE", "Une tache qu'on laisse trop longtemps grandit", 2.6f, "#c84040");
                 }
             }
             if (sn >= limitBeats && phase == Phase.Play && pendingTransAt < 0)
@@ -478,13 +475,13 @@ namespace Cuisine
             if (director.Watching(t) && !soap.Hidden && t >= bubbleUntil) { director.Caught("TU AS FROTTÉ"); return; }
             if (radio && radio.on && Mathf.Abs(soap.X - radio.X) < 1.6f && Mathf.Abs(soap.Y - 1.05f) < .35f)
             {
-                radio.Set(false); sfx.Play("click"); hud.Pop("RADIO ÉTEINTE", "#bfe3ff");
+                radio.Set(false); sfx.Play("click");
                 return;
             }
             if (t < slipUntil) return;   // il glisse : l'appui ne compte pas
             if (usePatterns && echo.Active) { echo.Press(t); return; }
             var s = NearStain();
-            if (s == null) { hud.Tip("APPROCHE-TOI D'UNE TACHE DE SANG POUR LA FROTTER", "#8b95a6", 1.8f); return; }
+            if (s == null) return;
             if (usePatterns)
             {
                 // pas encore de motif : savon sec, ou le motif va commencer
@@ -546,7 +543,7 @@ namespace Cuisine
             if (allowGrandBain && ulti >= 100) { Ulti(); return; }
             if (water < bubbleCost) { sfx.Play("empty"); hud.Tip("PAS ASSEZ D'EAU : VA SUR UNE FLAQUE", "#5bb8ff"); return; }
             water -= bubbleCost; bubbleUntil = t + Spb * 8;
-            sfx.Play("bubble"); hud.Pop("BULLE DE SILENCE", "#c9b4ff");
+            sfx.Play("bubble");
         }
 
         void Knock(FragileProp pr, double t)
@@ -554,7 +551,6 @@ namespace Cuisine
             pr.Fall(soap.X);
             sfx.Play("crash"); fx.Burst(new Vector3(pr.X, pr.Y + .3f, 0), 10, "#cfd8e0"); shake = Mathf.Max(shake, .15f);
             AddNoise(35, t);
-            hud.Pop(t < bubbleUntil ? "CRASH… LA BULLE T'A PROTÉGÉ" : "CRASH ! + BRUIT", "#ff9a3c");
         }
 
         public Stain NearStain()
@@ -596,7 +592,7 @@ namespace Cuisine
             int pct = Mathf.RoundToInt(Accuracy * 100);
             bool auto = DemoMode.Active || TrailerFlags.Auto;
             bool best = !auto && RoomRank.Save(roomTitle, r);
-            hud.Banner("RANG " + r, pct + " % EN RYTHME" + (best ? " · MEILLEUR RANG DU JOUR" : ""), 3f, RoomRank.Color(r), true);
+            hud.Banner("RANG " + r, "", 3f, RoomRank.Color(r), true);
             Debug.Log($"[Rang] {roomTitle} : {r} ({pct} %, {hitPerfect} parfaits, {hitGood} bien, {hitMiss} ratés){(auto ? " · démo, non enregistré" : "")}");
         }
 
@@ -609,7 +605,6 @@ namespace Cuisine
             if (++errStreak < 3) return;
             errStreak = 0; slipUntil = t + .6;
             sfx.Play("slide"); shake = Mathf.Max(shake, .12f); soap.Gulp = .8f;
-            hud.Pop("ÇA GLISSE !", "#ff6a3c");
             if (Learn("slipTuto")) hud.Tip("TROIS COUPS À CÔTÉ : LE SAVON GLISSE", "#ff6a3c", 2.6f);
         }
 
@@ -630,7 +625,7 @@ namespace Cuisine
         {
             combo++; maxCombo = Mathf.Max(maxCombo, combo); AddUlti(perfect ? 3 : 1.5f);
             string name = combo == 4 ? "+ BASSE" : combo == 10 ? "+ BATTERIE" : null;
-            if (name != null) { hud.BigText("COMBO ×" + combo, "#f2c94c"); hud.Pop(name, "#f2c94c"); sfx.Play("comboUp"); fovKick = 6; }
+            if (name != null) { hud.BigText("COMBO ×" + combo, "#f2c94c"); sfx.Play("comboUp"); fovKick = 6; }
             else if (combo % 10 == 0) hud.BigText("COMBO ×" + combo, "#f2c94c");
         }
 
@@ -641,8 +636,7 @@ namespace Cuisine
             ulti = Mathf.Min(100, ulti + v);
             if (was < 100 && ulti >= 100 && phase == Phase.Play)
             {
-                sfx.Play("full"); hud.BigText("GRAND BAIN PRÊT", "#bfe6ff");
-                hud.Tip(hud.powerLabel + " · GRAND BAIN · MAIS ÇA FAIT DU BRUIT", "#bfe6ff");
+                sfx.Play("full");   // la jauge clignote, « PRÊT » et le bouton s'affichent à côté
             }
         }
 
@@ -675,7 +669,7 @@ namespace Cuisine
             s.Hide();
             cleaned++; int pts = Mathf.RoundToInt(250 * Mult); score += pts; AddUlti(10);
             sfx.Play("clean"); fx.Burst(StainPos(s, .3f), 40, CuisineArt.Hex("#dff4ff"));
-            hud.Pop("TACHE NETTOYÉE  +" + pts, "#ffffff"); fx.Wave(StainPos(s, 0), 3, .5f, CuisineArt.Hex("#bfe6ff"));
+            hud.Pop("+" + pts, "#ffffff"); fx.Wave(StainPos(s, 0), 3, .5f, CuisineArt.Hex("#bfe6ff"));
             fovKick = Mathf.Max(fovKick, 5); shake = Mathf.Max(shake, .14f); lightBoost = 2;
             dirt++; DirtUpdate();
             if (!s.final) pendingSpeedUp = true;
@@ -693,7 +687,6 @@ namespace Cuisine
         {
             double now = clock.Now;
             foreach (var st in stains) st.lastHit = now;
-            hud.Banner("", "… quelque chose a bougé dans la maison. Le temps presse.", 3f, "#ff9a7a");
         }
 
         public void AddDirt(float a) { dirt += a; DirtUpdate(); }
@@ -748,7 +741,7 @@ namespace Cuisine
             pendingSpeedUp = false;
             double t = clock.Now;
             clock.windowMs = Mathf.Max(minWindowMs, clock.windowMs - windowShrinkMs);
-            if (TempoKick(speedUpPerStain)) hud.Tip("ÇA ACCÉLÈRE · " + Mathf.RoundToInt(clock.bpm * clock.speed) + " BPM", "#ff9a3c", 1.6f);
+            TempoKick(speedUpPerStain);   // la musique accélère : on l'entend
         }
 
         // monte le tempo d'un coup (sans dépasser maxSpeed) ; renvoie false s'il était déjà au maximum

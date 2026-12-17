@@ -69,7 +69,7 @@ namespace Cuisine
                 bool all = notes.All(s => s.ok), perfectAll = all && notes.All(s => s.perfect);
                 if (all && !stain.done)
                 {
-                    stain.hp = 0; g.sfx.Play("echoPerfect"); g.hud.BigText(perfectAll ? "ÉCHO PARFAIT !" : "BIEN JOUÉ !", "#f2c94c");
+                    stain.hp = 0; g.sfx.Play("echoPerfect");
                     g.CleanStain(stain);
                 }
                 else if (!stain.done)
@@ -77,13 +77,8 @@ namespace Cuisine
                     // un passage où moins des trois quarts des notes sont réussies ne fait pas avancer la tache
                     // (le sang séché, qui ne compte que les PARFAIT, garde ce qu'on a gagné)
                     int ok = notes.Count(s => s.ok), need = Mathf.Max(2, Mathf.RoundToInt(notes.Count * .75f));
-                    if (ok < need && !stain.dried && stain.hp < hpAtStart)
-                    {
-                        stain.hp = hpAtStart; g.UpdateStain(stain);
-                        g.hud.Pop("PAS ASSEZ EN RYTHME · LA MOUSSE RETOMBE", "#ff9a3c");
-                        if (CuisineGame.Learn("resetTuto")) g.hud.Tip("RÉUSSIS AU MOINS " + need + " NOTES SUR " + notes.Count + " POUR QUE ÇA COMPTE", "#ff9a3c", 3f);
-                    }
-                    else g.hud.Pop("ENCORE UNE FOIS…", "#7cc8ff");
+                    // la tache reprend sa taille : ça se voit, pas besoin de l'écrire
+                    if (ok < need && !stain.dried && stain.hp < hpAtStart) { stain.hp = hpAtStart; g.UpdateStain(stain); }
                 }
             }
             double endT = T0 + (n0 + 4) * Spb;
@@ -107,7 +102,6 @@ namespace Cuisine
             if (level > 0)
             {
                 pattern = StainPatterns.Harden(pattern, level, g.rng);
-                if (g.Once("harder" + level)) g.hud.Tip(level >= 2 ? "COMBO ÉNORME : ENCORE PLUS DE NOTES" : "GROS COMBO : LE MOTIF SE COMPLIQUE", "#f2c94c");
             }
             n0 = force ?? Math.Ceiling((p + 2.6) / 2) * 2;
             notes.Clear();

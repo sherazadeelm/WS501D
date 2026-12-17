@@ -85,10 +85,14 @@ namespace Cuisine
             pop.Text = text; pop.Color = CuisineArt.Hex(col); popT = 0;
         }
 
+        // Un seul message à la fois, par ordre de priorité : la surveillance (NE BOUGE PLUS, au centre),
+        // puis le bandeau, puis le gros texte (COMBO), puis l'aide du bas. Un message plus important cache les autres.
+        bool WatchShowing => game.partition && game.partition.WatchShowing;
+        public bool MessageShowing => WatchShowing || BannerShowing || bigT < 1.3f;
+
         public void BigText(string text, string col)
         {
-            // pendant qu'il regarde, le centre de l'écran est à « NE BOUGE PLUS »
-            if (game.director.WatchActive(game.clock.Now)) return;
+            if (WatchShowing || BannerShowing) return;
             bigText.Text = text; bigText.Color = CuisineArt.Hex(col); bigT = 0;
         }
 
@@ -214,7 +218,7 @@ namespace Cuisine
             lUlti.Alpha = g.allowGrandBain ? 1 : .3f;
 
             // indication en haut de l'écran
-            hint.Text = g.phase == CuisineGame.Phase.Play && Time.time >= bannerUntil ? Hint(t) : "";   // pas d'aide par-dessus un bandeau
+            hint.Text = g.phase == CuisineGame.Phase.Play && !MessageShowing && !DemoMode.Active ? Hint(t) : "";   // jamais par-dessus un autre message
 
             // signal « frappe maintenant »
             // ancien signal « frappe maintenant » : remplacé par la partition quand les motifs sont actifs
@@ -276,7 +280,8 @@ namespace Cuisine
             }
             else bigText.Alpha = 0;
 
-            float ba = Time.time < bannerUntil ? 1 : 0;
+            float ba = Time.time < bannerUntil && !WatchShowing ? 1 : 0;
+            if (WatchShowing || BannerShowing) bigText.Alpha = 0;
             bannerTitle.Alpha = Mathf.MoveTowards(bannerTitle.Alpha, ba, dt / .25f);
             bannerSub.Alpha = bannerTitle.Alpha;
             FitStrip(bannerStrip, bannerSub, bannerSub.Alpha);
