@@ -230,6 +230,7 @@ namespace Cuisine
             steps.game = this;
             if (!hud.TryGetComponent(out partition)) partition = hud.gameObject.AddComponent<PatternHud>();
             partition.Init(this);
+            gameObject.AddComponent<Doodles>().Init(this);   // flèches de saut et ronds autour des taches
 
             soap.Init(controls);
             water = startWater;

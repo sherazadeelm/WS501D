@@ -76,7 +76,7 @@ namespace Cuisine.EditorTools
             }
             KitchenBuilder.BuildProbes(decor);
             BuildProtoFloor(decor);
-            AddClimbHints(decor);
+            // (les meubles grimpables sont montrés par les flèches de saut, créées au lancement : Doodles)
             // le visage apparaît dans le miroir du mur du fond
             var mirrorFace = KitchenBuilder.Prim(PrimitiveType.Quad, "VisageMiroir", decor, new Vector3(10.05f, 3.4f, 3.45f), new Vector3(1f, 1.3f, 1), KitchenBuilder.M("VisageMiroir"), false);
 
@@ -178,35 +178,6 @@ namespace Cuisine.EditorTools
         // le sol du prototype web : carrelage bleu-gris de 50 cm (8 carreaux par motif de 4 m), joints sombres, crasse et
         // petites taches de sang. Texture SDB_SolProto.png peinte avec le même code que le prototype. Vrai sol en 3D,
         // du devant de l'écran jusqu'au mur du fond.
-        static void AddClimbHints(Transform decor)
-        {
-            var mat = KitchenBuilder.SaveMat("IndiceGrimpe", CuisineArt.Unlit(CuisineArt.Hex("#ffd36a")).Transparent(true));
-            var root = new GameObject("Indices meubles grimpables").transform;
-            root.SetParent(decor, false);
-            foreach (var p in decor.GetComponentsInChildren<SidePlatform>())
-            {
-                // les murs (porte, bords) ne sont pas des meubles
-                var c = p.GetComponent<BoxCollider>();
-                float x1 = p.transform.position.x - c.size.x / 2, x2 = p.transform.position.x + c.size.x / 2;
-                float top = p.transform.position.y + c.size.y / 2;
-                if (c.size.y > 1 || top > 6) continue;
-                var h = new GameObject("Indice_" + p.name.Replace("Collider_", "")).AddComponent<ClimbHint>();
-                h.transform.SetParent(root, false);
-                h.x1 = x1; h.x2 = x2; h.top = top;
-                float cx = (x1 + x2) / 2, w = x2 - x1;
-                // flèche « ^ » au-dessus du meuble
-                var arrow = new GameObject("Flèche").transform;
-                arrow.SetParent(h.transform, false);
-                arrow.localPosition = new Vector3(cx, top + .6f, -.1f);
-                var a1 = KitchenBuilder.Prim(PrimitiveType.Quad, "Branche G", arrow, new Vector3(-.13f, 0, 0), new Vector3(.34f, .07f, 1), mat, false, new Vector3(0, 0, 38));
-                var a2 = KitchenBuilder.Prim(PrimitiveType.Quad, "Branche D", arrow, new Vector3(.13f, 0, 0), new Vector3(.34f, .07f, 1), mat, false, new Vector3(0, 0, -38));
-                var a3 = KitchenBuilder.Prim(PrimitiveType.Quad, "Branche G2", arrow, new Vector3(-.13f, -.2f, 0), new Vector3(.34f, .07f, 1), mat, false, new Vector3(0, 0, 38));
-                var a4 = KitchenBuilder.Prim(PrimitiveType.Quad, "Branche D2", arrow, new Vector3(.13f, -.2f, 0), new Vector3(.34f, .07f, 1), mat, false, new Vector3(0, 0, -38));
-                h.arrow = arrow;
-                h.arrowParts = new[] { a1, a2, a3, a4 }.Select(o => o.GetComponent<Renderer>()).ToArray();
-            }
-        }
-
         static void BuildProtoFloor(Transform parent)
         {
             var path = BathroomDecor2D.ArtDir + "/SDB_SolProto.png";
