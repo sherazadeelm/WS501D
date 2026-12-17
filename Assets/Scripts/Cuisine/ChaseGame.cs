@@ -141,7 +141,7 @@ namespace Cuisine
             waitDsp = AudioSettings.dspTime;
             x = 0; y = 0;
             PlaceSoap(0, 0);
-            hud.Banner(Night.Level > 0 ? "POURSUITE · " + Night.Label : "POURSUITE", "Appuie sur un bouton", 3600f, "#ff4040");
+            hud.Banner(Night.Level > 0 ? "POURSUITE · " + Night.Label : "POURSUITE", Pad.Scrub, 3600f, "#ff4040");   // le bouton à presser, sans phrase
         }
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -169,7 +169,8 @@ namespace Cuisine
             fr.sfx = sfx; fr.active = () => phase == Phase.Run;
             fr.firstDelay = 9; fr.minGap = 6; fr.maxGap = 11; fr.glitchChance = .08f;
             fr.pool = new[] { "whisper", "scratch", "groan", "heart", "boom" };
-            hud.Banner("", "Stick " + Pad.LeftRight + " pour esquiver · " + Pad.Up + " sauter · " + Pad.Down + " glisser · " + Pad.Scrub + " frotte en rythme · maintiens " + Pad.Look + " pour te retourner", 4.2f, "#ff4040");
+            // les commandes en une rangée de pictos : esquiver, sauter, glisser, frotter, se retourner
+            hud.Banner("", Pad.LeftRight + "    " + Pad.Up + "    " + Pad.Down + "    " + Pad.Scrub + "    " + Pad.Look, 4.2f, "#ff4040");
         }
 
         // ---------------- le couloir, tiré au hasard ----------------
@@ -442,7 +443,7 @@ namespace Cuisine
         {
             if (water < 25) { sfx.Play("empty"); hud.Pop("PLUS D'EAU", "#5bb8ff"); return; }
             water -= 25; kd = Mathf.Min(9, kd + 2.5f); sfx.Play("slide");
-            hud.Pop("TRAÎNÉE SAVONNEUSE · IL DÉRAPE", "#bfe6ff");
+            hud.Pop("IL DÉRAPE", "#bfe6ff");
             // une traînée blanche derrière le savon
             var tr = GameObject.CreatePrimitive(PrimitiveType.Quad); Destroy(tr.GetComponent<Collider>());
             tr.name = "Traînée"; tr.transform.SetPositionAndRotation(new Vector3(x, .04f, soap.position.z - 3.5f), Quaternion.Euler(90, 0, 0));
@@ -458,10 +459,10 @@ namespace Cuisine
             {
                 int bonus = Mathf.RoundToInt(120 * run.notes.Count * Mult);
                 score += bonus; kd = Mathf.Min(9, kd + 1.5f);
-                hud.BigText(run.name + " !", "#f2c94c"); hud.Pop($"SÉRIE PARFAITE +{bonus} · IL RECULE", "#f2c94c");
+                hud.Pop($"+{bonus}", "#f2c94c");   // il recule : ça se voit
                 sfx.Play("comboUp"); fovKick = 8; lightBoost = 2;
             }
-            else hud.Pop($"SÉRIE : {run.hits} / {run.notes.Count}", "#ff9a3c");
+            else hud.Pop($"{run.hits} / {run.notes.Count}", "#ff9a3c");
         }
 
         // la série affichée en bas : de 2,6 temps avant sa première tache à la fin de sa mesure
@@ -473,9 +474,9 @@ namespace Cuisine
 
         public string Hint(double t)
         {
-            if (BeatIn(t) < 0) return "PRÊT…";
+            if (BeatIn(t) < 0) return "";   // le décompte est déjà sur la barre
             if (lives == 1) return "PLUS QU'UNE VIE !";
-            if (kd < 2.5f && water >= 25) return "IL EST SUR TOI · " + Pad.Power + " : TRAÎNÉE SAVONNEUSE";
+            if (kd < 2.5f && water >= 25) return "IL EST SUR TOI   " + Pad.Power;
             return "";
         }
 

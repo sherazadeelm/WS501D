@@ -120,7 +120,7 @@ namespace Cuisine
 
         // ---------------- messages ----------------
         public void Pop(string text, string col) { pop.Text = text; pop.Color = CuisineArt.Hex(col); popT = 0; }
-        public void BigText(string text, string col) { bigText.Text = text; bigText.Color = CuisineArt.Hex(col); bigT = 0; }
+        public void BigText(string text, string col) { if (Time.time < bannerUntil) return; bigText.Text = text; bigText.Color = CuisineArt.Hex(col); bigT = 0; }
         public void Banner(string title, string sub, float sec, string col = "#ffffff")
         {
             bannerTitle.Text = title; bannerTitle.Color = CuisineArt.Hex(col); bannerSub.Text = sub; bannerUntil = Time.time + sec;
@@ -159,7 +159,7 @@ namespace Cuisine
             for (int i = 0; i < lives.Count; i++) lives[i].color = i < g.lives ? CuisineArt.Hex("#f29ab4") : new Color(1, 1, 1, .1f);
             bool dry = g.water < 15, blink = dry && Mathf.FloorToInt(Time.time * 3) % 2 == 0;
             OsdKit.Fill(waterCells, g.water / 100f, i => blink ? OsdKit.Orange : OsdKit.Cyan);
-            hint.Text = g.phase == ChaseGame.Phase.Run ? g.Hint(t) : "";
+            hint.Text = g.phase == ChaseGame.Phase.Run && Time.time >= bannerUntil && bigT >= 1.1f ? g.Hint(t) : "";   // un seul message à la fois
 
             Partition(t);
 
@@ -208,7 +208,7 @@ namespace Cuisine
             {
                 shownRun = run;
                 OsdKit.ClearNotes(noteImgs);
-                runTitle.text = run.name + (run.notes.Any(o => Mathf.Abs(o.x - run.notes[0].x) > .5f) ? " · CHANGE DE VOIE" : "");
+                runTitle.text = run.notes.Any(o => Mathf.Abs(o.x - run.notes[0].x) > .5f) ? Pad.LeftRight : "";   // la série change de voie : le stick
                 foreach (var o in run.notes)
                 {
                     float x = (o.k - run.k0) / 4f;
@@ -217,7 +217,7 @@ namespace Cuisine
                 head.SetAsLastSibling();
             }
             double b = g.BeatIn(t), pre = run.k0 - b;
-            runStatus.text = pre > 0 ? "PRÊT… " + Mathf.CeilToInt((float)pre) : Pad.Scrub + " FROTTE !";
+            runStatus.text = pre > 0 ? Mathf.CeilToInt((float)pre).ToString() : Pad.Scrub;
             runStatus.color = pre > 0 ? OsdKit.White : Gold;
             track.GetComponent<Image>().color = new Color(0, 0, 0, pre > 0 ? .4f : .62f);
             float f = Mathf.Clamp01((float)(b - run.k0) / 4f);
