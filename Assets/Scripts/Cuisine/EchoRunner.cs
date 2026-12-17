@@ -8,7 +8,7 @@ namespace Cuisine
     // Rythme à motifs (repris du proto web) : sur une tache, un court décompte (« PRÊT… 2, 1 »),
     // puis le joueur frotte en suivant le motif de la tache. Les gouttes du robinet tombent pile sur chaque note
     // (guide sonore) et la partition s'affiche à l'écran (PatternHud). Tout le motif juste = tache nettoyée d'un coup ;
-    // sinon on recommence deux temps plus tard. Les notes longues se tiennent (bouton maintenu).
+    // sinon on recommence une mesure plus tard. Chaque motif part sur le premier temps d'une mesure. Les notes longues se tiennent (bouton maintenu).
     public class EchoRunner : MonoBehaviour
     {
         public class NoteState
@@ -84,8 +84,8 @@ namespace Cuisine
             double endT = T0 + (n0 + 4) * Spb;
             if (done && t > endT - Spb * .2)
             {
-                // on enchaîne : deux temps de pause, puis le motif recommence
-                var st = stain; double nx = n0 + 6;
+                // on enchaîne : une mesure de pause, puis le motif recommence sur la mesure suivante
+                var st = stain; double nx = n0 + 8;
                 Stop();
                 if (!st.done && g.water >= 8 && g.NearStain() == st && !g.director.WatchActive(t)) Begin(st, t, nx);
             }
@@ -103,7 +103,8 @@ namespace Cuisine
             {
                 pattern = StainPatterns.Harden(pattern, level, g.rng);
             }
-            n0 = force ?? Math.Ceiling((p + 2.6) / 2) * 2;
+            // le motif commence toujours sur le premier temps d'une mesure, comme les accords de la musique
+            n0 = force ?? Math.Ceiling((p + 2.2) / 4) * 4;
             notes.Clear();
             foreach (var n in pattern.notes) notes.Add(new NoteState { n = n });
             // décompte : un « tic » par temps jusqu'à la première note (le dernier plus aigu)

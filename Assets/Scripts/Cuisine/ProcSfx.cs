@@ -122,8 +122,21 @@ namespace Cuisine
                 if (beatSfxAt[i] > now) { beatSfxPool[i].Stop(); beatSfxAt[i] = 0; }
         }
 
+        // un vrai fichier de musique, en boucle, qui part pile à l'heure audio « dsp » (pitch : réglage de vitesse de la borne)
+        AudioSource trackSrc;
+        public void PlayTrack(AudioClip clip, double dsp, float pitch)
+        {
+            if (AudioClock.Silent || !clip) return;
+            if (!trackSrc) { trackSrc = gameObject.AddComponent<AudioSource>(); trackSrc.playOnAwake = false; }
+            trackSrc.Stop();
+            trackSrc.clip = clip; trackSrc.loop = true; trackSrc.pitch = pitch;
+            trackSrc.volume = masterVolume * musicVolume;
+            trackSrc.PlayScheduled(dsp);
+        }
+
         public void StopMusic()
         {
+            if (trackSrc) trackSrc.Stop();
             foreach (var s in musicPool) s.Stop();
             foreach (var s in beatSfxPool) s.Stop();
         }

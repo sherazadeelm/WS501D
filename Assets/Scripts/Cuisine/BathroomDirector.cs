@@ -31,8 +31,6 @@ namespace Cuisine
         [Header("Quand il te voit")]
         [Tooltip("Temps de musique retirés au chrono de la pièce")]
         public int stolenBeats = 16;
-        [Tooltip("Hausse du tempo d'un coup (0,06 = +6 %)")]
-        public float caughtTempo = .06f;
 
         [Header("Moments de peur (en temps de musique)")]
         public int knockBeat = 20, stepsBeat = 34, passBeat = 42, darkBeat = 50, frontBeat = 53, mirrorBeat = 64;
@@ -129,14 +127,12 @@ namespace Cuisine
             g.shake = Mathf.Max(g.shake, .4f); g.fovKick = -8;
         }
 
-        // il t'a vu : il tape contre la porte, il se rapproche. Le chrono de la pièce perd du temps
-        // et la musique accélère d'un coup.
+        // il t'a vu : il tape contre la porte, il se rapproche. Le chrono de la pièce perd du temps.
         protected override void OnCaught(string why)
         {
             var g = game; double t = Now;
             int n = g.StoryBeat(g.clock.BeatDelta(t).n);
             g.limitBeats = Mathf.Max(n + 8, g.limitBeats - stolenBeats);
-            g.TempoKick(caughtTempo);
             rattleUntil = t + 1.2; g.sfx.Play("slam"); g.sfx.Play("door");
             Screamer.Play(Screamer.Kind.Glitch, .45f);
             if (!WatchActive(t)) g.hud.Banner("IL T'A VU !", "", 2.6f, "#ff4040", true);   // pendant la surveillance, « IL T'A VU » est déjà au centre ; la jauge TEMPS baisse

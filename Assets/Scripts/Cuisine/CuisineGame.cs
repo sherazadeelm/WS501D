@@ -45,6 +45,14 @@ namespace Cuisine
         [Tooltip("Phrase affichée au début de la pièce")]
         public string roomIntro = "Il est tout près. Pas de bruit.";
         public string musicLabel = "MUSIQUE 2";
+        [Header("Musique")]
+        [Tooltip("Vide : la musique générée par le code. Sinon ce fichier, joué en boucle : le rythme se cale dessus. "
+               + "Couper le fichier sur un nombre entier de mesures pour que la boucle reste en rythme.")]
+        public AudioClip musicTrack;
+        [Tooltip("Tempo du fichier de musique (BPM)")]
+        public float musicTrackBpm = 100f;
+        [Tooltip("Instant du premier temps de la première mesure dans le fichier, en secondes")]
+        public float musicTrackFirstBeat = 0f;
         [Tooltip("Scène chargée quand on sort de la pièce (vide = fin de partie dans cette pièce)")]
         public string nextScene = "";
         [Tooltip("Quand le tueur te trouve, on enchaîne sur cette scène (la poursuite), si elle est dans la build")]
@@ -80,10 +88,6 @@ namespace Cuisine
         public bool randomRuns = true;
         [Tooltip("Décalage maximum des taches posées au sol, de chaque côté (en mètres)")]
         public float stainJitter = .6f;
-        [Tooltip("Le tempo monte de ce pourcentage après chaque tache nettoyée")]
-        public float speedUpPerStain = .03f;
-        [Tooltip("Tempo maximum (multiplicateur)")]
-        public float maxSpeed = 1.25f;
         [Tooltip("La fenêtre pour frotter se resserre de tant de millisecondes après chaque tache")]
         public float windowShrinkMs = 7f;
         [Tooltip("Fenêtre minimum (ms)")]
@@ -93,6 +97,7 @@ namespace Cuisine
 
         public System.Random rng;
         bool pendingSpeedUp;
+        double builtSpb;   // tempo pour lequel la musique générée a été fabriquée
 
         // début calme : tant qu'il dure, « le temps de l'histoire » (moments de peur, chrono) ne commence pas
         bool calmRoom;
@@ -151,8 +156,6 @@ namespace Cuisine
             int L = Night.Level;
             if (L <= 0) return;
             clock.bpm *= 1 + Night.Grow(.07f, .45f);                       // tempo de départ plus rapide
-            maxSpeed = Mathf.Min(1.6f, maxSpeed + Night.Grow(.05f, .35f));
-            speedUpPerStain += Night.Grow(.005f, .03f);
             clock.windowMs = Mathf.Max(85, clock.windowMs - 10 * L);        // fenêtre pour frotter plus serrée
             minWindowMs = Mathf.Max(85, minWindowMs - 6 * L);
             limitBeats = Mathf.RoundToInt(limitBeats * Night.Shrink(.07f, .65f));   // moins de temps
@@ -233,7 +236,8 @@ namespace Cuisine
             dirt = startDirt;
             DirtUpdate();
 
-            sfx.BuildMusic(Spb);
+            if (musicTrack) clock.bpm = musicTrackBpm;   // une vraie musique : son tempo à elle
+            else { sfx.BuildMusic(Spb); builtSpb = Spb; }
             // bruits qui font peur, de temps en temps
             var fr = gameObject.AddComponent<Frissons>();
             fr.sfx = sfx; fr.active = () => phase == Phase.Play && !Calm;
@@ -275,10 +279,22 @@ namespace Cuisine
         void Begin()
         {
             // réglages du back-office de la borne (extradata Anatidae) : 1 = normal
-            clock.speed = Anatidae.Speed; maxSpeed *= Anatidae.Speed;
+            clock.speed = Anatidae.Speed;
             clock.windowMs *= Anatidae.Tolerance; minWindowMs *= Anatidae.Tolerance;
             noiseSpeed *= Anatidae.Noise;
-            clock.StartAt(.15);
+            if (musicTrack)
+            {
+                // le fichier part dans 0,15 s ; le premier temps tombe quand le fichier l'atteint (plus vite si la borne accélère)
+                double first = musicTrackFirstBeat / clock.speed;
+                clock.StartAt(.15 + first);
+                sfx.PlayTrack(musicTrack, clock.T0 - first, clock.speed);
+            }
+            else
+            {
+                // réglage « vitesse » de la borne : les notes longues de la musique sont refaites au bon tempo
+                if (System.Math.Abs(Spb - builtSpb) > 1e-4) { sfx.BuildMusic(Spb); builtSpb = Spb; }
+                clock.StartAt(.15);
+            }
             nextBeat = clock.T0;
             phase = Phase.Play;
             foreach (var s in stains) s.lastHit = clock.T0;
@@ -309,7 +325,7 @@ namespace Cuisine
 
             // musique : on programme les temps un peu en avance sur l'horloge audio,
             // sans rattraper des temps déjà passés (après un blocage de l'onglet, par exemple)
-            if (phase == Phase.Play)
+            if (phase == Phase.Play && !musicTrack)
                 while (nextBeat < AudioClock.Dsp + .12)
                 {
                     if (nextBeat < AudioClock.Dsp - .05) { nextBeat += Spb; beatIdx++; continue; }
@@ -734,25 +750,13 @@ namespace Cuisine
             else SceneFader.Load(SceneManager.GetActiveScene().name);
         }
 
-        // ça accélère : après chaque tache, le tempo monte un peu et la fenêtre pour frotter se resserre.
-        // Fait sur un temps, quand aucun motif n'est en cours (rien n'est programmé à l'ancienne vitesse).
+        // après chaque tache, la fenêtre pour frotter se resserre un peu. Le tempo, lui, ne bouge plus :
+        // une accélération en cours de pièce décalait la musique (notes longues faites pour l'ancien tempo)
+        // et une vraie musique ne peut pas accélérer sans changer de hauteur.
         void SpeedUp()
         {
             pendingSpeedUp = false;
-            double t = clock.Now;
             clock.windowMs = Mathf.Max(minWindowMs, clock.windowMs - windowShrinkMs);
-            TempoKick(speedUpPerStain);   // la musique accélère : on l'entend
-        }
-
-        // monte le tempo d'un coup (sans dépasser maxSpeed) ; renvoie false s'il était déjà au maximum
-        public bool TempoKick(float add)
-        {
-            float before = clock.speed, next = Mathf.Min(maxSpeed, before + add);
-            if (next <= before + .001f) return false;
-            clock.SetSpeed(clock.Now, next);
-            // le prochain temps de musique est recalé sur le nouveau tempo
-            nextBeat = clock.T0 + beatIdx * Spb;
-            return true;
         }
 
         // fin de la cuisine (il t'a trouvé ou entendu) : on enchaîne sur la poursuite, en gardant le score

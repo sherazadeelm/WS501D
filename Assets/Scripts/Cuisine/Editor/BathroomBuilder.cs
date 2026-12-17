@@ -139,7 +139,7 @@ namespace Cuisine.EditorTools
             game.nextScene = "Proto_Cuisine";
             game.patternSet = "bathroom";
             game.limitBeats = 86;           // ≈ 1 min 20 à 64 BPM (le tempo monte un peu en route), puis la porte s'ouvre toute seule
-            game.speedUpPerStain = .015f; game.maxSpeed = 1.12f;
+
             game.windowShrinkMs = 4; game.minWindowMs = 150;
             game.startWater = 0;            // savon sec au départ : la première tache apprend l'eau
             game.startDirt = 0;
