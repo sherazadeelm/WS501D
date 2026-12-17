@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette v2 · bande de cassette rétro</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#111; color:#ddd; font:15px/1.45 system-ui, sans-serif; }
+  header { padding:18px 28px 6px; }
+  h1 { margin:0 0 4px; font-size:20px; color:#fff; }
+  .tabs { display:flex; gap:8px; padding:8px 28px 14px; flex-wrap:wrap; }
+  .tabs button { background:#222; color:#ccc; border:1px solid #444; padding:7px 14px; border-radius:6px; cursor:pointer; font-size:14px; }
+  .tabs button.on { background:#f4f1e8; color:#111; border-color:#f4f1e8; }
+  .stageWrap { padding:0 28px; }
+  .scaler { position:relative; overflow:hidden; border:1px solid #333; }
+  .stage { position:relative; width:1920px; height:1080px; transform-origin:0 0; overflow:hidden; background:#000; }
+  canvas { position:absolute; left:0; top:0; }
+  .shade { position:absolute; inset:0; pointer-events:none; }
+  .msg { position:absolute; left:0; right:0; top:250px; text-align:center; font:bold 92px "Courier New", monospace; letter-spacing:6px; color:#ff3a3a;
+         text-shadow:-4px 0 rgba(255,40,60,.8), 4px 0 rgba(80,200,255,.7), 0 4px 0 rgba(0,0,0,.6); }
+  .note { max-width:1200px; padding:14px 28px 40px; }
+  .note h2 { color:#fff; font-size:17px; margin:22px 0 6px; }
+  .zoom { position:static; image-rendering:pixelated; border:1px solid #333; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Maquette v2 : la bande de cassette rétro, à 64 BPM (niveau 1)</h1>
+  <div>Animation en temps réel. Le jeu joue tout seul ; la 3e note est jouée en retard pour montrer le raté.</div>
+</header>
+<div class="tabs" id="tabs">
+  <button data-m="motif" class="on">1 · Motif + note longue</button>
+  <button data-m="pas">2 · Pas du tueur (il regarde)</button>
+  <button data-m="avant">Avant (capture réelle)</button>
+</div>
+<div class="stageWrap"><div class="scaler" id="scaler"><div class="stage" id="stage">
+  <canvas id="bg" width="1920" height="1080"></canvas>
+  <div class="shade" id="tint"></div>
+  <canvas id="cv" width="1920" height="1080"></canvas>
+  <div class="msg" id="msg"></div>
+</div></div></div>
+
+<div class="note">
+  <h2>Ce qui change par rapport à la v1</h2>
+  <ul>
+    <li><b>Plus d'écho</b> : il est retiré du jeu (commit fait).</li>
+    <li><b>Plus lent</b> : 64 BPM au niveau 1 (72 avant). Les ronds défilent à environ 235 px/s, contre 360 dans la v1. La fenêtre pour frapper passe de 130 à 170 ms (commit fait).</li>
+    <li><b>Une vraie cassette</b> : la bande passe d'une bobine à l'autre, et les bobines tournent au tempo. Les notes sont des <b>gouttes en pixel art</b>, et les pas du tueur sont des <b>empreintes rouges</b>.</li>
+    <li><b>Une cible en crochets de mise au point</b> de caméscope. Ils se referment sur la goutte pendant le dernier temps, comme l'autofocus qui « accroche ».</li>
+    <li><b>Décompte en pile de caméscope</b> : les 4 cases se remplissent à chaque tic, sans chiffre.</li>
+    <li><b>Note longue</b> : un filet d'eau tramé derrière la goutte. Pendant qu'on tient, il se vide dans la cible.</li>
+    <li><b>Effets VHS</b> : gros pixels (×4), léger décalage rouge/cyan et lignes de balayage. Dans Unity, ce sont des images UI en filtrage Point et deux copies teintées de la barre. Il n'y a pas de post-traitement, donc ça tient sur la borne sans carte graphique.</li>
+  </ul>
+  <h2>Zoom sur la barre</h2>
+  <canvas id="zoomc" class="zoom" width="920" height="172"></canvas>
+</div>
+
+<script>
+const BPM = 64, SPB = 60 / BPM, P = 4;                       // P : taille d'un pixel rétro à l'écran
+const LW = 230, LH = 42, DY = 7;                       // DY : la cassette sous la pile du décompte                                     // la barre, en pixels rétro
+const OX = 960 - LW * P / 2, OY = 846 - (13 + DY) * P;              // place à l'écran (même endroit que la barre actuelle)
+const REEL_L = 11, REEL_R = 219, RY = 17, RR = 10;           // bobines
+const T0X = 22, T1X = 208, TY0 = 11, TY1 = 23;               // la bande
+const TARGET = 44, AHEAD = 3, PXB = (T1X - TARGET) / AHEAD;  // cible, 3 temps visibles
+const LEAD = 3, LATE = 2;
+const motif = [{o:0},{o:1},{o:2},{o:2.5},{o:3,h:1}];
+
+const L = document.createElement('canvas'); L.width = LW; L.height = LH; const l = L.getContext('2d');
+const tint = document.createElement('canvas'); tint.width = LW; tint.height = LH; const tc = tint.getContext('2d');
+const cv = document.getElementById('cv'), g = cv.getContext('2d'), msg = document.getElementById('msg');
+const zc = document.getElementById('zoomc').getContext('2d');
+let mode = 'motif', t0 = performance.now();
+
+const PAL = { tape:'#2a1d18', tapeHi:'#3b2a22', tapeLo:'#170f0c', edge:'#8a7a6c', white:'#f4f1e8', cream:'#d9d2c0', gold:'#f2c94c', goldHi:'#fff1a8',
+  cyan:'#6fdcff', cyanHi:'#d8f6ff', cyanLo:'#2f8fc0', red:'#ff3a3a', redLo:'#8a1420', orange:'#ff9a3c', held:'#bfe6ff', reel:'#c9c1b0', reelLo:'#6d655a', hub:'#1a1411' };
+
+function px(x, y, c) { l.fillStyle = c; l.fillRect(Math.round(x), Math.round(y), 1, 1); }
+function box(x, y, w, h, c) { l.fillStyle = c; l.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+function sprite(rows, x, y, pal, flip) {
+  const w = rows[0].length; x = Math.round(x); y = Math.round(y);
+  rows.forEach((r, j) => [...r].forEach((ch, i) => { if (pal[ch]) px(x + (flip ? w - 1 - i : i), y + j, pal[ch]); }));
+}
+const DROP = ["...#....", "...##...", "..####..", ".######.", ".#o#####", "#o######", "#o######", ".######.", "..####.."];
+const STEP = [".###.", "#####", "#####", "#####", ".###.", ".....", ".###.", "#####", ".###."];
+
+// coque de la cassette : un boîtier sombre aux coins arrondis, deux vis
+function shell() {
+  box(1, 2, LW - 2, 30, '#0f0a08'); box(2, 1, LW - 4, 32, '#0f0a08');
+  box(2, 1, LW - 4, 1, '#5a4e44'); box(2, 32, LW - 4, 1, '#3a302a'); box(1, 2, 1, 30, '#4a3f37'); box(LW - 2, 2, 1, 30, '#3a302a');
+  for (const x of [26, LW - 27]) { px(x, 4, '#7a6c60'); px(x, 29, '#7a6c60'); }
+  box(T0X + 30, 27, T1X - T0X - 60, 3, '#1c1411'); box(T0X + 30, 4, T1X - T0X - 60, 3, '#1c1411');
+}
+
+// bobine : un disque avec 3 rayons qui tournent (dans Unity : une image à 8 angles)
+function reel(cx, cy, ang) {
+  for (let y = -RR; y <= RR; y++) for (let x = -RR; x <= RR; x++) {
+    const d = Math.hypot(x, y); if (d > RR + .3) continue;
+    let c = d > RR - 1.2 ? PAL.reelLo : d > 4.5 ? PAL.tapeLo : PAL.reel;
+    if (d > 2 && d <= 4.5) c = PAL.hub;
+    const a = Math.atan2(y, x) - ang, k = ((a % (Math.PI * 2 / 3)) + Math.PI * 2) % (Math.PI * 2 / 3);
+    if (d > 4.5 && d < RR - 1.2 && (k < .22 || k > Math.PI * 2 / 3 - .22)) c = PAL.reelLo;
+    if (d <= 2) c = PAL.reel;
+    px(cx + x, cy + y, c);
+  }
+}
+
+function tape(beat, red) {
+  box(T0X, TY0, T1X - T0X, TY1 - TY0, red ? '#2a0a0e' : PAL.tape);
+  box(T0X, TY0 + 1, T1X - T0X, 1, red ? '#3d1015' : PAL.tapeHi);
+  box(T0X, TY1 - 2, T1X - T0X, 1, red ? '#14040a' : PAL.tapeLo);
+  box(T0X, TY0 - 1, T1X - T0X, 1, PAL.edge); box(T0X, TY1, T1X - T0X, 1, PAL.edge);
+  // graduations qui défilent avec la bande
+  for (let k = Math.floor(beat * 2) - 2; k <= (beat + AHEAD + 1) * 2; k++) {
+    const x = Math.round(TARGET + (k / 2 - beat) * PXB); if (x < T0X || x >= T1X) continue;
+    const big = k % 2 === 0, c = big ? PAL.cream : '#6d655a', h = big ? 2 : 1;
+    box(x, TY0, 1, h, c); box(x, TY1 - h, 1, h, c);
+  }
+}
+
+// crochets de mise au point : 4 coins, ouverts (o = 1) ou refermés sur la note (o = 0)
+function brackets(cx, cy, o, c) {
+  const w = 6 + o * 7, h = 6 + o * 4, s = 3;
+  for (const [sx, sy] of [[-1,-1],[1,-1],[-1,1],[1,1]]) {
+    const x = cx + sx * w, y = cy + sy * h;
+    box(sx < 0 ? x : x - s + 1, y, s, 1, c); box(x, sy < 0 ? y : y - s + 1, 1, s, c);
+  }
+}
+function headMark(c) { box(TARGET, TY0 - 1, 1, TY1 - TY0 + 2, c); sprite(["#####", ".###.", "..#.."], TARGET - 2, TY0 - 5, { '#': c }); }
+
+// pile de caméscope : 4 cases, une de plus à chaque tic
+function battery(x, y, lit, c) {
+  box(x, y, 19, 7, PAL.white); box(x + 1, y + 1, 17, 5, '#000'); box(x + 19, y + 2, 1, 3, PAL.white);
+  for (let i = 0; i < 4; i++) box(x + 2 + i * 4, y + 2, 3, 3, i < lit ? c : '#333');
+}
+
+function dropAt(x, c, hi, lo) { sprite(DROP, x - 4, 13, { '#': c, 'o': hi }); box(x - 2, 21, 4, 1, lo); }
+
+const fx = [], judged = new Set();
+function judge(kind, at) { fx.push({ kind, at }); }
+function drawFx(now) {
+  const x = TARGET, y = 17;
+  for (const f of fx) {
+    const a = (now - f.at) / .45; if (a < 0 || a > 1) continue;
+    const r = Math.round(4 + a * 8);
+    if (f.kind === 'perfect' || f.kind === 'step') {
+      const c = a < .5 ? PAL.goldHi : PAL.gold;
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) for (let i = r - 3; i <= r; i++) px(x + dx * i, y + dy * i, c);
+      for (const [dx, dy] of [[1,1],[-1,1],[1,-1],[-1,-1]]) px(x + dx * (r - 3), y + dy * (r - 3), c);
+    } else if (f.kind === 'good') {
+      for (let k = 0; k < 16; k++) { const an = k / 16 * Math.PI * 2; px(x + Math.cos(an) * r, y + Math.sin(an) * r * .8, PAL.white); }
+    } else {
+      for (let i = -3; i <= 3; i++) { px(x + i, y + i, PAL.orange); px(x + i, y - i, PAL.orange); }
+      sprite(["#..", ".#.", "..#", ".#.", "#.."], x + 7, y - 2, { '#': PAL.orange });   // › = trop tard
+    }
+  }
+}
+
+function composite(ctx, ox, oy, s) {
+  // décalage rouge / cyan (deux copies teintées), puis la barre, puis les lignes de balayage
+  ctx.imageSmoothingEnabled = false;
+  for (const [dx, col] of [[-1, 'rgb(255,40,70)'], [1, 'rgb(60,210,255)']]) {
+    tc.globalCompositeOperation = 'source-over'; tc.clearRect(0, 0, LW, LH); tc.drawImage(L, 0, 0);
+    tc.globalCompositeOperation = 'source-in'; tc.fillStyle = col; tc.fillRect(0, 0, LW, LH);
+    ctx.globalAlpha = .45; ctx.drawImage(tint, ox + dx * s * .75, oy, LW * s, LH * s);
+  }
+  ctx.globalAlpha = 1; ctx.drawImage(L, ox, oy, LW * s, LH * s);
+  ctx.fillStyle = 'rgba(0,0,0,.28)';
+  for (let y = 0; y < LH; y++) ctx.fillRect(ox, oy + y * s + s - 1, LW * s, 1);
+}
+
+function render(now) {
+  const beat = now / SPB;
+  l.clearRect(0, 0, LW, LH);
+  const red = mode === 'pas';
+  const cycle = red ? LEAD + 8 + 2 : LEAD + 4 + 2, cb = beat % cycle;
+  if (cb < .05) { fx.length = 0; judged.clear(); }
+  l.save(); l.translate(0, DY); shell();
+  const spin = -beat * Math.PI * .5;                            // un quart de tour par temps
+  reel(REEL_L, RY, spin); reel(REEL_R, RY, spin * .8);
+  tape(cb, red);
+
+  let next = 9;
+  if (!red) {
+    motif.forEach((n, i) => {
+      const at = LEAD + n.o, hitAt = at + (i === LATE ? .22 : .02), end = at + (n.h || 0);
+      const done = cb > (n.h ? end : hitAt), held = n.h && cb >= at && cb < end;
+      if (done && !judged.has(i)) { judged.add(i); judge(i === LATE ? 'miss' : i % 2 ? 'good' : 'perfect', now); }
+      if (done) return;
+      if (!held && at - cb >= -.1) next = Math.min(next, at - cb);
+      const x = TARGET + (at - cb) * PXB;
+      if (n.h) {
+        const x2 = Math.min(T1X - 1, x + n.h * PXB), xs = held ? TARGET : x;
+        for (let xx = Math.max(T0X, Math.round(xs)); xx < x2; xx++) for (let yy = 14; yy <= 19; yy++)
+          if ((xx + yy) % 2 === 0 || yy === 14 || yy === 19) px(xx, yy, held ? PAL.held : yy === 14 ? PAL.cyanHi : PAL.cyanLo);
+        if (held) { for (let k = 0; k < 3; k++) px(TARGET + 1 + Math.random() * 4, 13 + Math.random() * 8, PAL.white); return; }
+      }
+      if (x > T1X - 3 || x < T0X + 3) return;
+      const near = Math.abs(at - cb) < .2;
+      dropAt(x, near ? PAL.cyan : PAL.white, near ? PAL.cyanHi : '#ffffff', near ? PAL.cyanLo : '#9b9384');
+    });
+    headMark(PAL.white);
+    brackets(TARGET, 17, next <= 1 ? next : 1, next <= 1 ? PAL.gold : PAL.cream);
+    if (cb < LEAD) { l.restore(); battery(TARGET - 9, 0, 4 - Math.ceil(LEAD - cb) + 1, PAL.white); l.save(); l.translate(0, DY); }
+  } else {
+    for (let b = 0; b < 8; b++) {
+      const at = LEAD + b, miss = b === 5, done = cb > at + .08;
+      if (done && !judged.has(b)) { judged.add(b); judge(miss ? 'miss' : 'step', now); }
+      const x = TARGET + (at - cb) * PXB;
+      if (!done && at - cb >= -.1) next = Math.min(next, at - cb);
+      if (x > T1X - 3 || x < T0X + 3) continue;
+      sprite(STEP, x - 2, 13, { '#': done ? (miss ? PAL.redLo : PAL.gold) : PAL.red }, b % 2);
+    }
+    headMark(PAL.red);
+    brackets(TARGET, 17, next <= 1 ? next : 1, PAL.red);
+    if (cb < LEAD) { l.restore(); battery(TARGET - 9, 0, 4 - Math.ceil(LEAD - cb) + 1, PAL.red); l.save(); l.translate(0, DY); }
+  }
+  drawFx(now);
+  l.restore();
+}
+
+// fond : la capture réelle ; l'ancienne barre est recouverte par le carrelage juste en dessous
+const bgc = document.getElementById('bg').getContext('2d'), clean = new Image(), before = new Image();
+clean.src = '../echo_ecoute.png'; before.src = '../pas_du_tueur.png';
+clean.onload = before.onload = scene;
+function scene() {
+  bgc.clearRect(0, 0, 1920, 1080);
+  if (mode === 'avant') { if (before.complete) bgc.drawImage(before, 0, 0, 1920, 1080); }
+  else if (clean.complete) {
+    bgc.drawImage(clean, 0, 0, 1920, 1080);
+    bgc.drawImage(clean, 540, 905, 840, 110, 540, 780, 840, 110);
+  }
+  document.getElementById('tint').style.background = mode === 'pas'
+    ? 'radial-gradient(ellipse at center, rgba(90,0,10,.25) 40%, rgba(40,0,0,.7))' : 'radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.4))';
+}
+function fit() {
+  const w = Math.min(window.innerWidth - 56, 1920), s = w / 1920;
+  document.getElementById('stage').style.transform = `scale(${s})`;
+  const sc = document.getElementById('scaler'); sc.style.width = w + 'px'; sc.style.height = 1080 * s + 'px';
+}
+window.addEventListener('resize', fit);
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  mode = b.dataset.m; t0 = performance.now(); fx.length = 0; judged.clear(); scene();
+});
+
+function frame() {
+  const now = (performance.now() - t0) / 1000;
+  g.clearRect(0, 0, 1920, 1080); zc.clearRect(0, 0, 920, 172);
+  msg.textContent = mode === 'pas' ? 'NE BOUGE PLUS' : '';
+  if (mode !== 'avant') {
+    render(now);
+    composite(g, OX, OY, P);
+    zc.fillStyle = '#1a1210'; zc.fillRect(0, 0, 920, 172); composite(zc, 0, 2, P);
+  }
+  requestAnimationFrame(frame);
+}
+// #pas… : ouvre un onglet ; ?t=2.5 : saute à ce temps (pour les captures)
+const h = location.hash.slice(1); if (h) document.querySelector(`#tabs button[data-m="${h}"]`)?.click();
+const q = parseFloat(new URLSearchParams(location.search).get('t')); if (q) t0 -= q * SPB * 1000;
+scene(); fit(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

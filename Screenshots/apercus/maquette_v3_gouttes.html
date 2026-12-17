@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette v3 · gouttes seules, lancement, meubles grimpables</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#111; color:#ddd; font:15px/1.45 system-ui, sans-serif; }
+  header { padding:18px 28px 6px; }
+  h1 { margin:0 0 4px; font-size:20px; color:#fff; }
+  .tabs { display:flex; gap:8px; padding:8px 28px 14px; flex-wrap:wrap; }
+  .tabs button { background:#222; color:#ccc; border:1px solid #444; padding:7px 14px; border-radius:6px; cursor:pointer; font-size:14px; }
+  .tabs button.on { background:#f4f1e8; color:#111; border-color:#f4f1e8; }
+  .stageWrap { padding:0 28px; }
+  .scaler { position:relative; overflow:hidden; border:1px solid #333; }
+  .stage { position:relative; width:1920px; height:1080px; transform-origin:0 0; overflow:hidden; background:#000 url('img/fond_v3.png') 0 0 / 1920px 1080px; }
+  canvas { position:absolute; left:0; top:0; }
+  .tint { position:absolute; inset:0; pointer-events:none; }
+  .msg { position:absolute; left:0; right:0; top:250px; text-align:center; font:bold 92px "Courier New", monospace; letter-spacing:6px; color:#ff3a3a;
+         text-shadow:-4px 0 rgba(255,40,60,.8), 4px 0 rgba(80,200,255,.7), 0 4px 0 rgba(0,0,0,.6); }
+  .state { position:absolute; left:28px; bottom:-40px; }
+  .note { max-width:1200px; padding:14px 28px 40px; }
+  .note h2 { color:#fff; font-size:17px; margin:22px 0 6px; }
+  .phase { display:inline-block; margin:8px 0 0 28px; padding:4px 10px; background:#222; border-radius:4px; font-size:13px; color:#bbb; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Maquette v3 : les gouttes seules, un lancement clair, les meubles grimpables marqués</h1>
+  <div>Sur une vraie capture de la salle de bain, à 64 BPM. Le jeu joue tout seul.</div>
+</header>
+<div class="tabs" id="tabs">
+  <button data-m="tache" class="on">1 · Arriver sur une tache, lancer, frotter</button>
+  <button data-m="pas">2 · Pas du tueur</button>
+</div>
+<div class="phase" id="phase"></div>
+<div class="stageWrap"><div class="scaler" id="scaler"><div class="stage" id="stage">
+  <div class="tint" id="tint"></div>
+  <canvas id="cv" width="1920" height="1080"></canvas>
+  <div class="msg" id="msg"></div>
+</div></div></div>
+
+<div class="note">
+  <h2>1 · Plus de cassette : les gouttes et la petite barre</h2>
+  <ul>
+    <li>Il ne reste que la <b>petite barre</b> (la cible) et les <b>gouttes</b> qui arrivent de la droite, 4 temps à l'avance (un de plus qu'aujourd'hui), au même endroit qu'avant. Une ombre noire de 1 pixel les garde lisibles sur le carrelage.</li>
+    <li>Les crochets, les bobines et la bande disparaissent.</li>
+  </ul>
+  <h2>2 · Des couleurs, mais chacune veut dire une seule chose</h2>
+  <ul>
+    <li><b>Bleu = l'eau, donc toi.</b> Toutes les gouttes sont bleues, comme la jauge d'eau et la goutte du savon. Une note longue est une goutte bleue suivie d'un filet bleu. Le sang séché ne change plus la couleur des gouttes.</li>
+    <li><b>Rouge = le tueur.</b> Ses pas sont des empreintes rouges : la couleur et la forme changent ensemble.</li>
+    <li><b>Doré, blanc, orange = le résultat</b>, une fraction de seconde sur la cible : parfait, bien, raté.</li>
+    <li>Plus de goutte qui change de couleur en approchant la cible : c'est ce qui faisait croire que les couleurs avaient un sens caché.</li>
+  </ul>
+  <h2>3 · Le lancement d'une séquence (remarque de la prof)</h2>
+  <p>Aujourd'hui, la séquence part toute seule dès que le savon mouillé touche la tache. Le joueur ne sait ni quand ni pourquoi. Ce que je propose : <b>c'est le joueur qui lance</b>.</p>
+  <ol>
+    <li><b>En arrivant</b> sur la tache, la <b>première goutte</b> du motif apparaît <b>à l'arrêt</b> au bout de la piste, et le <b>bouton de la borne clignote</b> à gauche de la barre.</li>
+    <li><b>On appuie</b> : le bouton s'enfonce, et 4 petits carrés s'allument un par un sur les 4 tics.</li>
+    <li>Pendant ces 4 tics, la goutte <b>avance jusqu'à la barre</b>, et les suivantes entrent derrière elle.</li>
+  </ol>
+  <p>Si on s'éloigne, tout s'efface. Après un passage raté, on relance de la même façon. La démo appuie toute seule.</p>
+  <h2>4 · Où sauter : des flèches de saut en diagonale</h2>
+  <ul>
+    <li>Une <b>flèche courbe gribouillée</b> part de l'endroit d'où l'on saute et monte en diagonale jusqu'au meuble où l'on atterrit : sol → porte-serviettes → étagère → armoire, et sol → baignoire.</li>
+    <li>Les flèches sont <b>toujours là, entières</b>, et flottent légèrement. Celles qui partent de là où est le savon sont vives, les autres pâles. La pointe donne le sens du saut.</li>
+    <li>Le trait « bout » comme au feutre : tracé deux fois un peu de travers, 3 dessins qui alternent.</li>
+  </ul>
+  <h2>5 · Les taches au mur</h2>
+  <ul>
+    <li>Chaque tache à frotter est <b>entourée d'un rond gribouillé</b>, du même feutre que les flèches. Le rond se resserre sur le temps : « c'est ça qu'il faut nettoyer ».</li>
+    <li>L'animation des taches elles-mêmes sera faite à part (ta copine) : ici, la tache reste fixe, seul le rond bouge.</li>
+    <li>Le rond disparaît quand la tache est propre.</li>
+  </ul>
+  <h2>6 · La première tache sur la petite étagère</h2>
+  <ul>
+    <li>La première tache passe du sol au <b>dessus de l'étagère à bocaux</b> (à gauche sur la capture, avec son rond). Le trajet apprend tout dans l'ordre : on prend l'eau dans la flaque, on saute sur le porte-serviettes, puis sur l'étagère, et on frotte.</li>
+    <li>Le passage de la première partie qui montre « HAUT » s'affiche à ce moment-là, au pied du porte-serviettes.</li>
+  </ul>
+</div>
+
+<script>
+const BPM = 64, SPB = 60 / BPM, P = 4;
+const TX = 700, LINE_Y = 846, PXB = 200, AHEAD = 4;             // la petite barre : x = 700, 4 temps visibles à droite
+const RIGHT = TX + AHEAD * PXB + 40, LEFT = TX - 70;
+const motif = [{o:0},{o:1},{o:2},{o:2.5},{o:3,h:1}];
+const LATE = 2;
+// meubles grimpables (relevés dans le jeu sur cette image) : x1, x2, haut
+const climb = [[955, 1310, 244], [563, 817, 407], [618, 940, 551], [1794, 1920, 608]];
+const SOAP = [739, 745];   // le savon est au sol
+
+const cv = document.getElementById('cv'), g = cv.getContext('2d'), msg = document.getElementById('msg'), phaseEl = document.getElementById('phase');
+let mode = 'tache', t0 = performance.now();
+
+const W = '#f4f1e8';
+const BLUE = '#5bb8ff', BLUE_HI = '#d6f0ff', BLUE_LO = '#2a6fb0', RED = '#ff4a4a', RED_LO = '#8a1020';   // bleu = l'eau (toi), rouge = le tueur
+const DROP = ["...#....", "...##...", "..####..", ".######.", ".#o#####", "#o######", "#o######", ".######.", "..ssss.."];   // o : reflet, s : ombre
+const STEP = [".###.", "#####", "#####", "#####", ".s#s.", ".....", ".###.", "#####", ".sss."];
+
+// un dessin en pixels rétro, blanc avec une ombre noire d'un pixel (plus de décalage rouge / cyan sur les notes : une seule couleur)
+function sprite(rows, x, y, pal, alpha = 1, flip = false) {
+  const w = rows[0].length;
+  g.globalAlpha = alpha;
+  const at = (i) => flip ? w - 1 - i : i;
+  rows.forEach((r, j) => [...r].forEach((ch, i) => {
+    if (!pal[ch]) return;
+    const X = x + at(i) * P, Y = y + j * P;
+    g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(X + P, Y + P, P, P);
+  }));
+  rows.forEach((r, j) => [...r].forEach((ch, i) => {
+    if (!pal[ch]) return;
+    const X = x + at(i) * P, Y = y + j * P;
+    g.fillStyle = pal[ch]; g.fillRect(X, Y, P, P);
+  }));
+  g.globalAlpha = 1;
+}
+const dropPal = { '#': BLUE, 'o': BLUE_HI, 's': BLUE_LO };
+function drop(x, a) { sprite(DROP, Math.round(x / P) * P - 4 * P, LINE_Y - 4 * P, dropPal, a); }
+function step(x, a, flip) { sprite(STEP, Math.round(x / P) * P - 2 * P, LINE_Y - 4 * P, { '#': RED, 's': RED_LO }, a, flip); }
+
+// la petite barre : un trait d'un pixel, avec un petit triangle au-dessus
+function line(c = W) {
+  g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(TX + P - 2, LINE_Y - 9 * P + P, P, 18 * P);
+  g.fillStyle = c; g.fillRect(TX - 2, LINE_Y - 9 * P, P, 18 * P);
+  for (let i = 0; i < 3; i++) g.fillRect(TX - 2 - (2 - i) * P, LINE_Y - 12 * P + i * P, (5 - 2 * i) * P, P);
+}
+
+// le bouton de la borne (bloc des 6 boutons, celui à presser allumé), posé au-dessus de la barre
+function button(x, y, lit, pressed) {
+  const r = 14, dy = pressed ? 6 : 0;
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) {
+    const cx = x + i * 40, cy = y + j * 36 + dy, on = i === 0 && j === 1;
+    g.fillStyle = 'rgba(0,0,0,.8)'; g.beginPath(); g.arc(cx + 3, cy + 3, r, 0, 7); g.fill();
+    g.lineWidth = 4; g.strokeStyle = on ? '#fff' : '#aaa'; g.fillStyle = on ? (lit ? '#f2c94c' : '#8a7020') : 'rgba(0,0,0,.2)';
+    g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.stroke();
+  }
+}
+
+// 4 carrés du décompte, au-dessus de la barre
+function count(lit) {
+  for (let i = 0; i < 4; i++) {
+    const x = TX - 2 + (i - 1.5) * 7 * P - 2 * P, y = LINE_Y - 20 * P;
+    g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(x + P, y + P, 4 * P, 4 * P);
+    g.fillStyle = i < lit ? W : 'rgba(255,255,255,.2)'; g.fillRect(x, y, 4 * P, 4 * P);
+  }
+}
+
+// ---- trait gribouillé (feutre) : tracé deux fois un peu de travers, 3 dessins qui alternent (le trait « bout »)
+function rng(seed) { let x = (seed * 7919) % 233280; return () => { x = (x * 9301 + 49297) % 233280; return x / 233280 - .5; }; }
+function stroke(pts, seed, w, a = 1) {
+  g.globalAlpha = a; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const [dx, col, lw] of [[3, 'rgba(0,0,0,.7)', w + 1], [0, W, w]])
+    for (let pass = 0; pass < 2; pass++) {
+      const r = rng(seed + pass * 31);
+      g.strokeStyle = col; g.lineWidth = pass ? Math.max(1.5, lw - 1.5) : lw;
+      g.beginPath(); pts.forEach(([x, y], i) => { const X = x + dx + r() * 5, Y = y + dx + r() * 5; i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke();
+    }
+  g.globalAlpha = 1;
+}
+
+// ---- flèches de saut : une courbe en diagonale, du point d'appel jusqu'au meuble où l'on atterrit.
+// Seules celles qui partent de là où est le savon sont vives ; elles se tracent du départ vers l'arrivée tous les 2 temps.
+const jumps = [
+  { from: 'sol', a: [540, 735], b: [700, 540] },        // sol → porte-serviettes
+  { from: 'barre', a: [900, 540], b: [760, 396] },      // porte-serviettes → étagère
+  { from: 'etagere', a: [800, 396], b: [1010, 232] },   // étagère → armoire
+  { from: 'sol', a: [1660, 735], b: [1830, 596] },      // sol → baignoire
+];
+function jumpArrows(now, beat, on) {
+  const frame = Math.floor(now * 6) % 3;
+  jumps.forEach((j, k) => {
+    const live = j.from === on, [ax, ay] = j.a, [bx, by] = j.b;
+    const cx = ax + (bx - ax) * .25, cy = Math.min(ay, by) - 70;          // point de contrôle : la courbe monte puis retombe sur le meuble
+    const q = (t) => [(1 - t) ** 2 * ax + 2 * (1 - t) * t * cx + t * t * bx, (1 - t) ** 2 * ay + 2 * (1 - t) * t * cy + t * t * by];
+    const grow = 1;                                                      // toujours entière
+    const fy = Math.sin(now * 2.2 + k * 1.7) * 4, fx = Math.cos(now * 1.6 + k) * 2;   // elle flotte un peu
+    const n = 14, pts = [];
+    for (let i = 0; i <= n; i++) { const [x, y] = q(i / n); pts.push([x + fx, y + fy]); }
+    const seed = k * 101 + frame * 7, a = live ? 1 : .3;
+    stroke(pts, seed, 4, a);
+    // pointe, dans le sens de la courbe
+    const [ex, ey] = pts[pts.length - 1], [px, py] = q(.92).map((v, i) => v + (i ? fy : fx));
+    const ang = Math.atan2(ey - py, ex - px), L = 26;
+    stroke([[ex - L * Math.cos(ang - .55), ey - L * Math.sin(ang - .55)], [ex, ey], [ex - L * Math.cos(ang + .55), ey - L * Math.sin(ang + .55)]], seed + 3, 4, a);
+  });
+}
+
+// ---- taches à frotter : un rond gribouillé autour (comme quand on entoure au feutre), qui se resserre sur le temps,
+// et des coulures fraîches sous les taches au mur jusqu'au sol, là où le savon doit passer
+const wallStains = [[1066, 600, 1], [1880, 655, 1]];   // la tache de la serviette vient d'être nettoyée sur la capture : plus de rond
+const firstStain = [610, 396];
+function splat(x, y) {
+  g.fillStyle = '#7a1121';
+  const r = rng(77); for (let i = 0; i < 22; i++) { const dx = r() * 70, dy = r() * 16; g.fillRect(Math.round((x + dx) / P) * P, Math.round((y - 6 + dy) / P) * P, 3 * P, 2 * P); }
+}
+function stainMarks(now, beat) {
+  const frame = Math.floor(now * 6) % 3, pulse = Math.exp(-((beat % 1 + 1) % 1) * 5);
+  const ring = (x, y, rx, ry, k) => {
+    const pts = []; const rr = 1 + .08 * pulse;
+    for (let i = 0; i <= 16; i++) { const an = -1.2 + i / 16 * Math.PI * 2.15; pts.push([x + Math.cos(an) * rx * rr, y + Math.sin(an) * ry * rr]); }
+    stroke(pts, k * 13 + frame * 5, 3);
+  };
+  splat(firstStain[0], firstStain[1]);
+  ring(firstStain[0], firstStain[1] - 8, 60, 26, 9);
+  wallStains.forEach(([x, y], k) => {
+    ring(x, y, 62, 56, k);
+  });
+}
+
+// résultats (la seule couleur, un instant) : éclat doré, anneau blanc, croix orange
+const fx = [];
+function drawFx(now) {
+  for (const f of fx) {
+    const a = (now - f.at) / .45; if (a < 0 || a > 1) continue;
+    const r = (5 + Math.min(2, Math.floor(a * 3)) * 4) * P, x = TX, y = LINE_Y;
+    g.globalAlpha = 1 - a * a;
+    if (f.kind === 'perfect') {
+      g.fillStyle = a < .33 ? '#fff1a8' : '#f2c94c';
+      for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) for (let i = r - 3 * P; i <= r; i += P) g.fillRect(x + dx * i - 2, y + dy * i - 2, P, P);
+    } else if (f.kind === 'good') {
+      g.fillStyle = W;
+      for (let k = 0; k < 40; k++) { const an = k / 40 * Math.PI * 2; g.fillRect(Math.round((x + Math.cos(an) * r) / P) * P, Math.round((y + Math.sin(an) * r * .8) / P) * P, P, P); }
+    } else {
+      g.fillStyle = '#ff9a3c';
+      for (let i = -3; i <= 3; i++) { g.fillRect(x + i * P - 2, y + i * P - 2, P, P); g.fillRect(x + i * P - 2, y - i * P - 2, P, P); }
+      for (let i = 0; i < 3; i++) { g.fillRect(x + (7 + i) * P, y + (-2 + i) * P, P, P); g.fillRect(x + (7 + i) * P, y + (2 - i) * P, P, P); }
+    }
+    g.globalAlpha = 1;
+  }
+}
+
+// ---- tache : arrivée (gouttes à l'arrêt, bouton qui clignote) → appui → 4 tics → défilement
+const WAIT = 2.5, LEAD = 4;                 // temps d'attente avant l'appui, puis 4 tics
+const judged = new Set();
+function frameTache(now, beat) {
+  const cycle = WAIT + LEAD + 4 + 2, cb = beat % cycle;
+  if (cb < .05) { fx.length = 0; judged.clear(); }
+  stainMarks(now, beat); jumpArrows(now, beat, 'sol');
+  line();
+  const started = cb >= WAIT, b = cb - WAIT - LEAD;    // b : temps dans la mesure jouée (négatif pendant les tics)
+  phaseEl.textContent = !started ? 'Arrivée sur la tache : les gouttes attendent, le bouton clignote' : b < 0 ? 'Appui : 4 tics de décompte' : 'Les gouttes défilent';
+  motif.forEach((n, i) => {
+    // avant l'appui, le motif attend, posé à droite de la barre comme au début du défilement
+    const pos = started ? n.o - b : n.o + LEAD;
+    const x = TX + pos * PXB;
+    const hitAt = n.o + (i === LATE ? .22 : .02), end = n.o + (n.h || 0);
+    const done = started && b > (n.h ? end : hitAt), held = started && n.h && b >= n.o && b < end;
+    if (done && !judged.has(i)) { judged.add(i); fx.push({ kind: i === LATE ? 'miss' : i % 2 ? 'good' : 'perfect', at: now }); }
+    const fade = Math.max(0, Math.min(1, (RIGHT - x) / 40));
+    if (done && i !== LATE) return;
+    const a = (done ? .35 : 1) * fade * (started ? 1 : .75);
+    if (n.h && !done) {
+      const xs = Math.max(LEFT, held ? TX : x), x2 = Math.min(RIGHT, x + n.h * PXB);
+      g.globalAlpha = a;
+      for (let xx = Math.round(xs / P) * P; xx < x2; xx += P) for (let yy = -2; yy <= 2; yy++) if ((xx / P + yy) % 2 === 0 || Math.abs(yy) === 2) {
+        g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(xx + P, LINE_Y + yy * P + P, P, P); g.fillStyle = Math.abs(yy) === 2 ? BLUE_LO : BLUE; g.fillRect(xx, LINE_Y + yy * P, P, P);
+      }
+      g.globalAlpha = 1;
+      if (held) return;
+    }
+    if (x < LEFT || x > RIGHT) return;
+    drop(x, a);
+  });
+  if (!started) button(TX - 210, LINE_Y - 18, Math.floor(now * 3) % 2 === 0, false);
+  else if (b < 0) { count(Math.min(4, Math.floor(b + LEAD) + 1)); if (cb - WAIT < .25) button(TX - 210, LINE_Y - 18, true, true); }
+  drawFx(now);
+}
+
+// ---- pas du tueur : empreintes blanches, même barre
+function framePas(now, beat) {
+  const cycle = 3 + 8 + 2, cb = beat % cycle, b = cb - 3;
+  if (cb < .05) { fx.length = 0; judged.clear(); }
+  msg.textContent = 'NE BOUGE PLUS';
+  phaseEl.textContent = 'Il regarde : ses pas arrivent en empreintes blanches ; frapper dessus les couvre';
+  stainMarks(now, beat); jumpArrows(now, beat, 'sol');
+  line();
+  if (b < 0) count(Math.min(4, Math.floor(b + 4) + 1));
+  for (let k = 0; k < 8; k++) {
+    const x = TX + (k - b) * PXB, miss = k === 5, done = b > k + .08;
+    if (done && !judged.has(k)) { judged.add(k); fx.push({ kind: miss ? 'miss' : 'perfect', at: now }); }
+    if (done && !miss) continue;
+    if (x < LEFT || x > RIGHT) continue;
+    step(x, (done ? .35 : 1) * Math.max(0, Math.min(1, (RIGHT - x) / 40)), k % 2 === 1);
+  }
+  drawFx(now);
+}
+
+function frame() {
+  const now = (performance.now() - t0) / 1000, beat = now / SPB;
+  g.clearRect(0, 0, 1920, 1080); msg.textContent = '';
+  if (mode === 'tache') frameTache(now, beat); else framePas(now, beat);
+  requestAnimationFrame(frame);
+}
+function fit() {
+  const w = Math.min(window.innerWidth - 56, 1920), s = w / 1920;
+  document.getElementById('stage').style.transform = `scale(${s})`;
+  const sc = document.getElementById('scaler'); sc.style.width = w + 'px'; sc.style.height = 1080 * s + 'px';
+}
+window.addEventListener('resize', fit);
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  mode = b.dataset.m; t0 = performance.now(); fx.length = 0; judged.clear();
+  document.getElementById('tint').style.background = mode === 'pas' ? 'radial-gradient(ellipse at center, rgba(90,0,10,.25) 40%, rgba(40,0,0,.7))' : 'none';
+});
+const h = location.hash.slice(1); if (h) document.querySelector(`#tabs button[data-m="${h}"]`)?.click();
+const q = parseFloat(new URLSearchParams(location.search).get('t')); if (q) t0 -= q * SPB * 1000;
+fit(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

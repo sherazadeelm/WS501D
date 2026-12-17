@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Maquette · notes qui défilent + moins de texte</title>
+<style>
+  :root { --white:#f4f1e8; --grey:#b3a99d; --gold:#f2c94c; --red:#ff3b4e; --cyan:#6fdcff; --orange:#ff9a3c; --step:#ff3a3a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#111; color:#ddd; font:15px/1.45 system-ui, sans-serif; }
+  header { padding:18px 28px 6px; }
+  h1 { margin:0 0 4px; font-size:20px; color:#fff; }
+  .tabs { display:flex; gap:8px; padding:8px 28px 14px; flex-wrap:wrap; }
+  .tabs button { background:#222; color:#ccc; border:1px solid #444; padding:7px 14px; border-radius:6px; cursor:pointer; font-size:14px; }
+  .tabs button.on { background:var(--white); color:#111; border-color:var(--white); }
+  .stageWrap { padding:0 28px; }
+  .stage { position:relative; width:1920px; height:1080px; transform-origin:0 0; overflow:hidden; background:#000 center/cover no-repeat; }
+  .scaler { position:relative; overflow:hidden; border:1px solid #333; }
+  .osd { position:absolute; font-family:"Courier New", monospace; font-weight:bold; letter-spacing:4px; color:var(--white);
+         text-shadow:-3px 0 rgba(255,40,60,.75), 3px 0 rgba(80,200,255,.75), 0 3px 0 rgba(0,0,0,.6); white-space:nowrap; }
+  .shade { position:absolute; inset:0; background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55)); pointer-events:none; }
+  canvas { position:absolute; left:0; top:0; }
+  .msg { position:absolute; left:0; right:0; top:240px; text-align:center; font-size:92px; color:var(--step); }
+  .note { max-width:1200px; padding:14px 28px 40px; }
+  .note h2 { color:#fff; font-size:17px; margin:22px 0 6px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  td, th { border-bottom:1px solid #2c2c2c; padding:6px 8px; text-align:left; vertical-align:top; }
+  th { color:#999; font-weight:600; }
+  .k { color:#9fe49f; } .p { color:#f2c94c; } .x { color:#ff8a8a; }
+  code { background:#222; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>He's Still Inside · maquette : notes qui défilent vers une cible + un seul message à la fois</h1>
+  <div>Animation en temps réel à 100 BPM, rendu 1920×1080 réduit à la largeur de la fenêtre. Le jeu joue tout seul : un coup est en retard pour montrer le raté.</div>
+</header>
+<div class="tabs" id="tabs">
+  <button data-m="motif" class="on">1 · Motif normal (+ note longue)</button>
+  <button data-m="echo">2 · Écho (écoute puis à toi)</button>
+  <button data-m="pas">3 · Pas du tueur (il regarde)</button>
+  <button data-m="avant">Avant (capture réelle) : 4 messages à la fois</button>
+</div>
+<div class="stageWrap"><div class="scaler" id="scaler"><div class="stage" id="stage">
+  <canvas id="bg" width="1920" height="1080"></canvas>
+  <div class="shade" id="tint"></div>
+  <canvas id="cv" width="1920" height="1080"></canvas>
+  <div class="osd msg" id="msg"></div>
+</div></div></div>
+
+<div class="note">
+  <h2>1 · Comment marche la nouvelle barre</h2>
+  <ul>
+    <li><b>Même bande de cassette</b> (fond noir, bords fins, graduations), même largeur (760 px) et même place. Les graduations défilent avec la bande.</li>
+    <li><b>Cible fixe à gauche</b> : le trait de la tête de lecture et son triangle ne bougent plus. Un anneau marque l'endroit où il faut appuyer.</li>
+    <li><b>Les ronds arrivent de la droite</b>. On voit <b>3 temps à l'avance</b>, avec un fondu à l'entrée. Le décompte dure au moins 2,6 temps avant la première note, donc elle est visible dès le départ (au moins 2 temps avant de devoir appuyer).</li>
+    <li><b>Un anneau d'approche</b> (à la osu!) se resserre sur la cible pendant le dernier temps avant chaque note : ça aide à attraper la première.</li>
+    <li><b>Note longue</b> : le rond s'étire en gélule. Pendant qu'on maintient, la gélule est « mangée » par la cible et s'éclaire en bleu clair. Le mot MAINTIENS disparaît : le bouton de la borne, dessiné dans la gélule, suffit.</li>
+    <li><b>Résultat sur la cible</b>, sans mot : éclat doré = parfait, rond blanc = bien, croix orange = raté. Une petite flèche ‹ ou › dit « trop tôt » ou « trop tard ».</li>
+    <li><b>Décompte</b> : 4 petits carrés sur la cible s'allument au rythme du tic, à la place de « PRÊT… 3 ».</li>
+    <li><b>Écho</b> : à l'écoute, les gouttes bleues défilent et se « jouent » toutes seules ; une oreille est affichée sur la cible. Ensuite, les notes à rejouer arrivent en <b>anneaux creux</b> : on voit le moment, mais pas l'emplacement exact. <i>Point à décider</i> : creux visibles (plus facile) ou seulement 1 temps à l'avance (plus « de mémoire »).</li>
+    <li><b>Pas du tueur</b> : la bande devient rouge sombre et les pas arrivent en ronds rouges. Un pas couvert devient doré. Le défilement est continu, il n'y a plus de « mesure par mesure ».</li>
+  </ul>
+
+  <h2>2 · Le texte : ce que je garde, ce que je remplace, ce que je supprime</h2>
+  <p><b>Règle</b> : <b>un seul message texte à l'écran</b>, dans un emplacement unique au centre (le bandeau, « NE BOUGE PLUS » et le gros texte de combo sont fusionnés). Priorité : danger &gt; fin de pièce &gt; le reste. Tout ce qui surgit (PARFAIT, COUIC…) devient un picto, sur la cible ou au-dessus du savon.</p>
+  <table>
+    <tr><th>Aujourd'hui</th><th>Après</th></tr>
+    <tr><td>Titre de la pièce + « Appuie sur ⓑ ou pousse le stick » + ligne du jour</td><td class="k">Garde : le titre de la pièce. <span class="p">Picto</span> : le bouton de la borne qui clignote dessous. La ligne du jour est supprimée.</td></tr>
+    <tr><td>NE BOUGE PLUS · IL T'A VU · COURS ! · RANG A</td><td class="k">Garde (indispensable, très court). Le sous-titre du rang (« 82 % EN RYTHME… ») est supprimé.</td></tr>
+    <tr><td>Ligne d'état de la barre : PRÊT… 3 / ÉCOUTE… / À TOI ! ESPACE DE MÉMOIRE / ESPACE AVEC LES GOUTTES / ÉCOUTE SES PAS…</td><td class="p">Picto sur la cible : carrés de décompte, oreille, bouton qui pulse.</td></tr>
+    <tr><td>Nom du motif à droite de la barre (« LONGUE TRAÎNÉE · ÉCHO »), « JAMAIS ENTRE »</td><td class="x">Supprimé</td></tr>
+    <tr><td>MAINTIENS dans la note longue, TIENS…, TENU !</td><td class="p">Bouton dessiné dans la gélule + éclat à la fin</td></tr>
+    <tr><td>PARFAIT, BIEN, COUIC ! TROP TÔT / TARD / PAS DANS LE RYTHME, MOUSSE !, COUVERT !</td><td class="p">Éclat doré / rond blanc / croix orange + flèche ‹ ›</td></tr>
+    <tr><td>TROP SEC !, SAVON SEC · VA DANS LA FLAQUE &gt;</td><td class="p">Goutte vide qui clignote au-dessus du savon + flèche vers la flaque</td></tr>
+    <tr><td>GLOU GLOU !, PLEIN D'EAU !, LE SAVON BOIT…</td><td class="p">La jauge-goutte du savon se remplit et fait une vague + son</td></tr>
+    <tr><td>Tutoriels : FROTTE EN RYTHME, NOTE LONGUE, ÉCHO, SANG SÉCHÉ</td><td class="p">Mini-animation (2 s) au-dessus de la barre la première fois : la goutte tombe, le bouton s'enfonce. Sang séché : rond doré seul + éclat.</td></tr>
+    <tr><td>Aides en bas : VA SUR LA TACHE &gt;, TACHE EN HAUTEUR · HAUT…, OBJET FRAGILE…, RADIO…, BULLE…, CACHÉ…</td><td class="p">Pictos dans le décor : flèche vers la tache, chevrons ↑ + stick, verre « ! », radio + bouton, bulle, œil barré</td></tr>
+    <tr><td>Ambiance : « … on a frappé à la porte », « Des pas… juste au-dessus », « quelque chose a bougé », « Trop de bruit… moins de temps »</td><td class="x">Supprimé : le son et la jauge TEMPS qui clignote suffisent</td></tr>
+    <tr><td>Poursuite : la longue phrase des commandes</td><td class="p">Rangée de pictos : stick ↔ esquive, ↑ saut, ↓ glisse, ⓑ frotte, ⓑ maintenu se retourne</td></tr>
+    <tr><td>+points d'une tache nettoyée, ×4 du combo</td><td class="k">Garde : seulement le nombre, sans phrase</td></tr>
+    <tr><td>Fin de partie, saisie du nom (menu magnétoscope)</td><td class="k">Inchangé</td></tr>
+  </table>
+
+  <h2>3 · Découpage en commits</h2>
+  <ol>
+    <li>Barre qui défile : cible fixe, ronds qui arrivent 3 temps à l'avance, anneau d'approche, décompte en carrés.</li>
+    <li>Notes longues en gélule + pas du tueur sur la même barre qui défile.</li>
+    <li>Résultats en pictos sur la cible (fini les PARFAIT/COUIC en texte).</li>
+    <li>Un seul emplacement de message, plus la suppression des phrases d'ambiance et de la ligne d'état.</li>
+    <li>Aides et tutos remplacés par des pictos dans le décor.</li>
+  </ol>
+</div>
+
+<script>
+const BPM = 100, SPB = 60 / BPM;
+const TX = 580, TY = 1080 - 186 - 48, TW = 760, TH = 48;   // bande : même place que PatternHud
+const TARGET = 110, AHEAD = 3, PXB = (TW - TARGET) / AHEAD;   // cible à 110 px, 3 temps visibles
+const cv = document.getElementById('cv'), g = cv.getContext('2d'), msg = document.getElementById('msg'), stage = document.getElementById('stage');
+let mode = 'motif', t0 = performance.now();
+
+// motifs (en temps, comme StainPatterns : o = décalage, h = durée de la tenue)
+const motif = [{o:0},{o:1},{o:2},{o:2.5},{o:3,h:1}];
+const LEAD = 3;            // décompte avant la première note (le jeu donne entre 2,6 et 4,6 temps)
+const LATE = 2;            // index de la note jouée en retard dans la démo
+
+// fond : la capture réelle, avec l'ancienne barre et ses textes recouverts par le carrelage juste en dessous
+const bgc = document.getElementById('bg').getContext('2d'), clean = new Image(), before = new Image();
+clean.src = '../echo_ecoute.png'; before.src = '../pas_du_tueur.png';
+clean.onload = before.onload = scene;
+function scene() {
+  bgc.clearRect(0, 0, 1920, 1080);
+  if (mode === 'avant') { if (before.complete) bgc.drawImage(before, 0, 0, 1920, 1080); }
+  else if (clean.complete) {
+    bgc.drawImage(clean, 0, 0, 1920, 1080);
+    bgc.drawImage(clean, 560, 905, 800, 105, 560, 800, 800, 105);
+  }
+  document.getElementById('tint').style.background = mode === 'pas'
+    ? 'radial-gradient(ellipse at center, rgba(90,0,10,.25) 40%, rgba(40,0,0,.7))' : 'radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.45))';
+}
+function fit() {
+  const w = Math.min(window.innerWidth - 56, 1920), s = w / 1920;
+  stage.style.transform = `scale(${s})`;
+  const sc = document.getElementById('scaler'); sc.style.width = w + 'px'; sc.style.height = 1080 * s + 'px';
+}
+window.addEventListener('resize', fit);
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  mode = b.dataset.m; t0 = performance.now(); scene();
+});
+
+function rr(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+function col(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`; }
+const C = { white:'#f4f1e8', gold:'#f2c94c', cyan:'#6fdcff', red:'#ff3b4e', orange:'#ff9a3c', step:'#ff3a3a', held:'#bfe6ff' };
+
+// bouton de la borne en pixel art simplifié
+function button(x, y, r, c, pressed) {
+  g.fillStyle = 'rgba(0,0,0,.7)'; g.beginPath(); g.arc(x + 2, y + 3, r, 0, 7); g.fill();
+  g.fillStyle = c; g.beginPath(); g.arc(x, y + (pressed ? 2 : 0), r, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(x - r * .3, y - r * .3 + (pressed ? 2 : 0), r * .3, 0, 7); g.fill();
+}
+function ear(x, y, c) {
+  g.strokeStyle = c; g.lineWidth = 4; g.beginPath(); g.arc(x, y - 2, 11, Math.PI * .85, Math.PI * 2.25); g.stroke();
+  g.beginPath(); g.arc(x + 1, y + 1, 4, Math.PI, Math.PI * 2.2); g.stroke();
+}
+
+function track(beat, tint, alpha) {
+  // fond + bords
+  g.fillStyle = tint || `rgba(0,0,0,${alpha ?? .62})`; g.fillRect(TX, TY, TW, TH);
+  g.fillStyle = 'rgba(255,255,255,.45)'; g.fillRect(TX, TY - 1, TW, 2); g.fillRect(TX, TY + TH - 1, TW, 2);
+  // graduations qui défilent (temps et demi-temps)
+  for (let k = Math.floor(beat * 2) - 2; k <= (beat + AHEAD + .6) * 2; k++) {
+    const b = k / 2, x = TX + TARGET + (b - beat) * PXB; if (x < TX || x > TX + TW) continue;
+    const big = k % 2 === 0, h = big ? 11 : 6;
+    g.fillStyle = `rgba(255,255,255,${big ? .75 : .35})`; g.fillRect(x - 1, TY, 2, h); g.fillRect(x - 1, TY + TH - h, 2, h);
+  }
+}
+
+function head(c, pulse) {
+  const x = TX + TARGET;
+  // anneau de la cible
+  g.strokeStyle = col(c, .9); g.lineWidth = 3; g.beginPath(); g.arc(x, TY + TH / 2, 19 + pulse * 5, 0, 7); g.stroke();
+  g.fillStyle = c; g.fillRect(x - 1.5, TY - 4, 3, TH + 8);
+  g.beginPath(); g.moveTo(x - 13, TY - 26); g.lineTo(x + 13, TY - 26); g.lineTo(x, TY - 8); g.fill();
+}
+
+function countdown(beat, from, c) {
+  // 4 carrés au-dessus de la cible : un s'allume à chaque tic
+  const left = from - beat; if (left <= 0) return;
+  const n = Math.min(4, Math.ceil(left)), x = TX + TARGET;
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle = i >= 4 - n ? 'rgba(255,255,255,.18)' : c;
+    g.fillRect(x - 46 + i * 24, TY - 60, 18, 18);
+  }
+}
+
+// un rond (ou une gélule) à la position b (temps) ; hollow = anneau creux
+function note(n, beat, c, opts = {}) {
+  const r = 14, y = TY + TH / 2;
+  let x = TX + TARGET + (n.at - beat) * PXB;
+  const fade = Math.max(0, Math.min(1, (TX + TW - x) / 60));
+  if (n.h) {
+    let x2 = x + n.h * PXB;
+    if (opts.held) x = Math.max(x, TX + TARGET);           // la cible « mange » la gélule
+    if (x2 <= x) return;
+    const xr = Math.min(x2, TX + TW);
+    g.globalAlpha = fade * (opts.alpha ?? 1);
+    g.fillStyle = 'rgba(0,0,0,.8)'; rr(x - r + 5, y - r + 3, xr - x + 2 * r - 6, 2 * r - 2, r); g.fill();
+    g.fillStyle = opts.held ? C.held : c; rr(x - r, y - r, xr - x + 2 * r - 6, 2 * r - 2, r - 1); g.fill();
+    if (!opts.held && xr - x > 50) button(x + 30, y - 1, 8, '#1b1b1b');
+    if (opts.held) button(TX + TARGET, y - 1, 9, '#1b1b1b', true);
+    g.globalAlpha = 1; return;
+  }
+  if (x < TX - 20 || x > TX + TW + 20) return;
+  g.globalAlpha = fade * (opts.alpha ?? 1);
+  if (opts.hollow) { g.strokeStyle = c; g.lineWidth = 4; g.beginPath(); g.arc(x, y, r - 2, 0, 7); g.stroke(); }
+  else {
+    g.fillStyle = 'rgba(0,0,0,.8)'; g.beginPath(); g.arc(x + 4, y + 3, r, 0, 7); g.fill();
+    g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  g.globalAlpha = 1;
+}
+
+function approach(beat, nt, c) {
+  // anneau d'approche (osu!) pendant le dernier temps avant la note
+  const d = nt - beat; if (d < 0 || d > 1) return;
+  g.strokeStyle = col(c, .35 + .5 * (1 - d)); g.lineWidth = 3;
+  g.beginPath(); g.arc(TX + TARGET, TY + TH / 2, 19 + d * 44, 0, 7); g.stroke();
+}
+
+// résultats : picto sur la cible
+const fx = [];
+function judge(kind, late, at) { fx.push({ kind, late, at }); }
+function drawFx(now) {
+  const x = TX + TARGET, y = TY + TH / 2;
+  for (const f of fx) {
+    const a = (now - f.at) / .5; if (a < 0 || a > 1) continue;
+    g.globalAlpha = 1 - a;
+    if (f.kind === 'perfect') {
+      g.strokeStyle = C.gold; g.lineWidth = 4;
+      for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4, r1 = 20 + a * 18, r2 = 30 + a * 30;
+        g.beginPath(); g.moveTo(x + Math.cos(an) * r1, y + Math.sin(an) * r1); g.lineTo(x + Math.cos(an) * r2, y + Math.sin(an) * r2); g.stroke(); }
+      g.beginPath(); g.arc(x, y, 22 + a * 26, 0, 7); g.stroke();
+    } else if (f.kind === 'good') {
+      g.strokeStyle = C.white; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 20 + a * 20, 0, 7); g.stroke();
+    } else if (f.kind === 'step') {
+      g.strokeStyle = C.gold; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 20 + a * 20, 0, 7); g.stroke();
+    } else {
+      g.strokeStyle = C.orange; g.lineWidth = 6; const s = 14;
+      g.beginPath(); g.moveTo(x - s, y - s); g.lineTo(x + s, y + s); g.moveTo(x + s, y - s); g.lineTo(x - s, y + s); g.stroke();
+      // flèche : › = trop tard, ‹ = trop tôt
+      g.fillStyle = C.orange; g.font = 'bold 40px Courier New'; g.textAlign = 'center';
+      g.fillText(f.late ? '›' : '‹', x + (f.late ? 42 : -42), y + 13);
+    }
+    g.globalAlpha = 1;
+  }
+}
+
+// gouttes d'eau au-dessus du savon (déjà dans le jeu) : on garde l'indice dans le décor
+function soapPicto(beat, playing) {
+  const pulse = playing ? Math.max(0, 1 - (beat % 1) * 3) : 0;
+  button(765, 470 - pulse * 6, 16 + pulse * 3, '#f0f0f0', pulse > .5);
+}
+
+let lastJudged = new Set();
+function frame() {
+  const now = (performance.now() - t0) / 1000, beat = now / SPB;
+  g.clearRect(0, 0, 1920, 1080); msg.textContent = '';
+
+  if (mode === 'avant') { requestAnimationFrame(frame); return; }
+
+  const cycle = mode === 'echo' ? LEAD + 4 + 4 + 2 : LEAD + 4 + 2;
+  const cb = beat % cycle, ci = Math.floor(beat / cycle);
+  if (cb < .05) { fx.length = 0; lastJudged.clear(); }
+
+  if (mode === 'pas') {
+    msg.textContent = 'NE BOUGE PLUS';
+    const steps = [0, 1, 2, 3, 4, 5, 6, 7].map(b => ({ at: LEAD + b }));
+    track(cb, `rgba(40,0,5,${cb < LEAD ? .45 : .72})`);
+    countdown(cb, LEAD, C.step);
+    for (const s of steps) {
+      const done = cb > s.at + .08;
+      if (done && !lastJudged.has(s.at)) { lastJudged.add(s.at); judge(s.at === LEAD + 5 ? 'miss' : 'step', true, now); }
+      note(s, cb, done ? (s.at === LEAD + 5 ? 'rgba(255,58,58,.35)' : C.gold) : C.step);
+      approach(cb, s.at, C.step);
+    }
+    head(C.step, Math.max(0, 1 - (cb % 1) * 4));
+    drawFx(now);
+    requestAnimationFrame(frame); return;
+  }
+
+  const echo = mode === 'echo';
+  const listenFrom = LEAD, playFrom = echo ? LEAD + 4 : LEAD;
+  const listening = echo && cb >= listenFrom && cb < playFrom;
+  track(cb, null, cb < listenFrom ? .4 : .62);
+  countdown(cb, listenFrom, C.white);
+
+  // écoute : les gouttes bleues défilent et se jouent toutes seules
+  if (echo) for (const n of motif) {
+    const at = listenFrom + n.o, nn = { at, h: n.h };
+    const done = cb > at + (n.h || 0);
+    if (!done) note(nn, cb, C.cyan, { alpha: .9, held: n.h && cb >= at });
+  }
+  // notes à jouer
+  motif.forEach((n, i) => {
+    const at = playFrom + n.o + (i === LATE ? 0 : 0), nn = { at, h: n.h };
+    const hitAt = at + (i === LATE ? .22 : .02);
+    const end = at + (n.h || 0);
+    const judged = cb > (n.h ? end : hitAt);
+    const held = n.h && cb >= at && cb < end;
+    if (judged && !lastJudged.has(i)) { lastJudged.add(i); judge(i === LATE ? 'miss' : (i % 2 ? 'good' : 'perfect'), true, now); }
+    if (judged) return;
+    const c = held ? C.held : (Math.abs(cb - at) < .15 ? C.cyan : 'rgba(255,255,255,.85)');
+    note(nn, cb, c, { hollow: echo && !n.h, held, alpha: echo && n.h ? .55 : 1 });
+    if (!held) approach(cb, at, echo ? C.cyan : C.white);
+  });
+
+  const playing = cb >= playFrom && cb < playFrom + 4.2;
+  head(listening ? C.cyan : C.white, Math.max(0, 1 - (cb % 1) * 4));
+  if (listening) ear(TX + TARGET, TY - 50, C.cyan);
+  else if (playing) button(TX + TARGET, TY - 52, 13, C.gold, (cb % 1) < .2);
+  drawFx(now);
+  requestAnimationFrame(frame);
+}
+
+// la barre actuelle, pour comparer : tête qui traverse 4 temps, notes posées, textes
+function drawBefore(beat) {
+  const cycle = LEAD + 4 + 2, cb = beat % cycle, b = cb - LEAD;
+  track(0, null, b < 0 ? .4 : .62);
+  for (const n of motif) {
+    const x = TX + n.o / 4 * TW;
+    g.fillStyle = 'rgba(0,0,0,.8)';
+    if (n.h) { g.fillRect(x + 6, TY + 12, n.h / 4 * TW - 6, 24); g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(x + 3, TY + 9, n.h / 4 * TW - 6, 24);
+      g.fillStyle = '#fff'; g.font = 'bold 20px Courier New'; g.textAlign = 'center'; g.fillText('MAINTIENS', x + n.h / 8 * TW, TY + 28); }
+    else { g.fillRect(x + 6, TY + 13, 28, 28); g.fillStyle = b < 0 ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.5)'; g.fillRect(x + 3, TY + 10, 28, 28); }
+  }
+  const hx = TX + Math.max(0, Math.min(1, b / 4)) * TW;
+  g.fillStyle = C.white; g.fillRect(hx - 1.5, TY - 4, 3, TH + 8);
+  g.beginPath(); g.moveTo(hx - 13, TY - 26); g.lineTo(hx + 13, TY - 26); g.lineTo(hx, TY - 8); g.fill();
+  g.font = 'bold 38px Courier New'; g.textAlign = 'left'; g.fillStyle = b < 0 ? C.white : C.gold;
+  g.fillText(b < 0 ? 'PRÊT… ' + Math.ceil(-b) : 'ESPACE AVEC LES GOUTTES', TX, TY - 18);
+  g.font = 'bold 26px Courier New'; g.textAlign = 'right'; g.fillStyle = C.grey || '#b3a99d';
+  g.fillText('LONGUE TRAÎNÉE · MAINTIENS', TX + TW, TY - 18);
+  g.font = 'bold 30px Courier New'; g.textAlign = 'center'; g.fillStyle = '#bfe3ff';
+  g.fillText('Garde ESPACE enfoncé tant que la barre bleue dure', 960, 330);
+  g.fillText('TROP SEC · VA TE MOUILLER DANS LA FLAQUE >', 960, 1040);
+}
+
+// #echo, #pas… : ouvre directement un onglet ; ?t=2.5 : saute à ce temps (pour les captures)
+const h = location.hash.slice(1); if (h) document.querySelector(`#tabs button[data-m="${h}"]`)?.click();
+const q = parseFloat(new URLSearchParams(location.search).get('t')); if (q) t0 -= q * SPB * 1000;
+scene(); fit(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
