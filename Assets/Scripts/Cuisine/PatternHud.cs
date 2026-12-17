@@ -5,7 +5,9 @@ using UnityEngine.UI;
 
 namespace Cuisine
 {
-    // La partition, en bas de l'écran : un petit trait (la cible) et les gouttes qui arrivent de la droite, 4 temps à l'avance.
+    // La partition, en bas de l'écran : une mini barre sombre où les gouttes arrivent de la droite, 4 temps à l'avance,
+    // jusqu'au petit trait (la cible). Des graduations défilent avec elles (une par temps, plus haute au début de chaque mesure)
+    // et un décompte 4, 3, 2, 1 s'affiche au-dessus du trait avant chaque motif.
     // On frappe quand la goutte touche le trait. Une couleur = une seule chose : bleu = l'eau (toi), rouge = le tueur
     // (ses pas, pendant qu'il regarde) ; le résultat d'une frappe s'affiche un instant sur le trait.
     // Au centre : le message « NE BOUGE PLUS ». Construite au lancement, sous l'interface existante : rien à régler dans la scène.
@@ -19,10 +21,11 @@ namespace Cuisine
         const int T1X = Target + (int)(Ahead * Pxb);
         const int LW = T1X + 10, LH = DY + 26;
         const int TY0 = DY + 11, TY1 = DY + 23, NoteY = DY + 13, BodyY = DY + 14;
+        const int StripY0 = NoteY - 2, StripY1 = NoteY + 12;       // la mini barre, autour des gouttes
         const float BottomY = 146;                                  // bas de la partition, depuis le bas de l'écran
 
         static readonly Color White = CuisineArt.Hex("#f4f1e8"), Gold = CuisineArt.Hex("#f2c94c"),
-                              StepRed = CuisineArt.Hex("#ff3a3a"), CellOff = new Color(1, 1, 1, .2f), ShadowC = new Color(0, 0, 0, .75f);
+                              StepRed = CuisineArt.Hex("#ff3a3a"), ShadowC = new Color(0, 0, 0, .75f);
 
         // ---- dessins (faits une fois, gardés d'une scène à l'autre)
         static Sprite drop, bodyIdle, bodyHeld, step, tri;
@@ -35,7 +38,10 @@ namespace Cuisine
         CuisineGame game;
         RectTransform bar, notesBack, notesFront;
         Image headLine, headShadow, headTri;
-        readonly Image[] cells = new Image[4], cellShadows = new Image[4];
+        readonly List<Image> ticks = new List<Image>();
+        TextMeshProUGUI count;
+        int countShown = -1;
+        float countAt;
         TextMeshProUGUI watch;
 
         // tuto : le bouton de la borne, au-dessus de la cible, qui s'enfonce quand il faut appuyer
@@ -69,6 +75,15 @@ namespace Cuisine
             bar.anchorMin = bar.anchorMax = new Vector2(.5f, 0); bar.pivot = new Vector2(.5f, 0);
             bar.anchoredPosition = new Vector2(0, BottomY); bar.sizeDelta = new Vector2(LW, LH) * PixelArt.P;
 
+            // la mini barre : une bande sombre sous les gouttes, bordée d'un filet clair en haut et en bas
+            var strip = PixelArt.Img("Barre", bar, null, new Color(0, 0, 0, .5f));
+            PixelArt.At(strip.rectTransform, T0X, StripY0); PixelArt.Size(strip.rectTransform, T1X - T0X, StripY1 - StripY0);
+            foreach (int y in new[] { StripY0, StripY1 - 1 })
+            {
+                var edge = PixelArt.Img("Bord", bar, null, new Color(.9f, .85f, .76f, .35f));
+                PixelArt.At(edge.rectTransform, T0X, y); PixelArt.Size(edge.rectTransform, T1X - T0X, 1);
+            }
+            for (int i = 0; i < (int)Ahead + 3; i++) ticks.Add(PixelArt.Img("Graduation", bar, null, Color.white));
             notesBack = Layer("Filets"); notesFront = Layer("Gouttes");
 
             // le trait : un pixel de large, avec son ombre, et un petit triangle au-dessus
@@ -79,15 +94,11 @@ namespace Cuisine
             headTri = PixelArt.Img("Triangle", bar, tri, White);
             PixelArt.At(headTri.rectTransform, Target - 3, TY0 - 5);
 
-            // décompte : 4 petits carrés au-dessus du trait, un de plus allumé à chaque tic
-            for (int i = 0; i < 4; i++)
-            {
-                cellShadows[i] = PixelArt.Img("CaseOmbre", bar, null, ShadowC);
-                cells[i] = PixelArt.Img("Case", bar, null, White);
-                float x = Target - 8 + i * 4;
-                PixelArt.At(cellShadows[i].rectTransform, x + 1, TY0 - 9); PixelArt.Size(cellShadows[i].rectTransform, 3, 3);
-                PixelArt.At(cells[i].rectTransform, x, TY0 - 10); PixelArt.Size(cells[i].rectTransform, 3, 3);   // juste au-dessus du triangle
-            }
+            // décompte : le chiffre (4, 3, 2, 1) au-dessus du trait, qui saute sur chaque temps
+            count = Text("Decompte", bar, g.hud.font, 64, TextAlignmentOptions.Bottom, new Vector2(0, 1), Vector2.zero, new Vector2(120, 80));
+            count.rectTransform.pivot = new Vector2(.5f, 0);   // posé sur le triangle, centré sur le trait (il grossit depuis là)
+            count.rectTransform.anchoredPosition = new Vector2((Target + .5f) * PixelArt.P, -(TY0 - 6) * PixelArt.P);
+            count.text = "";
 
             fx = PixelArt.Img("Resultat", bar, starF[0], Color.white);
             PixelArt.At(fx.rectTransform, Target - 15, DY + 17 - 14);
@@ -148,7 +159,6 @@ namespace Cuisine
         void ShowPattern(EchoRunner e, double t)
         {
             Use(e.notes.Count);
-            if (e.Armed) { ShowArmed(e); return; }
             double b = e.BeatIn(t), w = e.Window;
 
             bool press = false;
@@ -175,24 +185,9 @@ namespace Cuisine
                 if (!s.judged && System.Math.Abs(t - e.NoteTime(s)) <= w) press = true;
                 Head(v, x, drop, 8, false, a);
             }
-            Countdown(b < 0 ? 5 - Mathf.CeilToInt((float)-b) : -1, White);
+            Ticks(b, 0);
+            Countdown(b, White);
             ShowCoach(coaching && b >= -.25, press);
-        }
-
-        // en attente sur la tache : la première goutte est posée au bout de la piste, le bouton clignote à gauche du trait
-        void ShowArmed(EchoRunner e)
-        {
-            for (int i = 0; i < views.Count; i++)
-            {
-                Hide(views[i]);
-                if (i == 0 && e.notes.Count > 0) Head(views[i], T1X - 14, drop, 8, false, 1);
-            }
-            Countdown(-1, White);
-            bool on = Mathf.FloorToInt(Time.time * 3) % 2 == 0;
-            coachText.text = Pad.Button(Pad.ScrubButton);
-            float x = (Target - LW / 2f) * PixelArt.P - 120;
-            coachText.rectTransform.anchoredPosition = new Vector2(x, BottomY - 6);
-            coachText.color = on ? Gold : White;
         }
 
         // ---------------- ses pas, pendant qu'il regarde ----------------
@@ -218,7 +213,8 @@ namespace Cuisine
                 Head(v, Target + (float)(s.beat - beat) * Pxb, step, 5, i % 2 == 1, past ? .35f : 1);
             }
             double pre = ks.FromBeat - beat;
-            Countdown(pre > 0 ? 5 - Mathf.CeilToInt((float)pre) : -1, StepRed);
+            Ticks(beat, 0);
+            Countdown(-pre, StepRed);
             ShowCoach(coachSteps && pre <= .25, press);
         }
 
@@ -253,14 +249,35 @@ namespace Cuisine
             fx.color = new Color(1, 1, 1, 1 - a * a);
         }
 
-        // décompte : lit = nombre de carrés allumés (−1 = cachés)
-        void Countdown(int lit, Color c)
+        // décompte : b = position en temps par rapport au départ (négatif avant) ; 4, 3, 2, 1 pendant les 4 derniers temps
+        void Countdown(double b, Color c)
         {
-            for (int i = 0; i < 4; i++)
+            int n = b < 0 && b >= -4 ? Mathf.CeilToInt((float)-b) : 0;
+            if (n != countShown) { countShown = n; countAt = Time.time; count.text = n > 0 ? n.ToString() : ""; }
+            if (n == 0) return;
+            float k = Mathf.Clamp01((Time.time - countAt) / .18f);
+            count.color = c;
+            count.rectTransform.localScale = Vector3.one * (1.35f - .35f * k);   // il saute sur le temps, puis se pose
+        }
+
+        // graduations de la mini barre : une par temps, qui défilent avec les gouttes ; plus haute et plus claire
+        // au début de chaque mesure (b0 : décalage pour que b = 0 tombe sur un début de mesure)
+        void Ticks(double b, int b0)
+        {
+            int n = 0;
+            for (int k = (int)System.Math.Floor(b) - 1; k <= b + Ahead + 1 && n < ticks.Count; k++)
             {
-                cells[i].gameObject.SetActive(lit >= 0); cellShadows[i].gameObject.SetActive(lit >= 0);
-                cells[i].color = i < lit ? c : CellOff;
+                float x = Mathf.Round(Target + (float)(k - b) * Pxb);
+                if (x <= T0X || x >= T1X - 1) continue;
+                bool barLine = ((k + b0) % 4 + 4) % 4 == 0;
+                var im = ticks[n++];
+                im.gameObject.SetActive(true);
+                im.color = barLine ? new Color(.9f, .85f, .76f, .55f) : new Color(.9f, .85f, .76f, .25f);
+                int h = barLine ? StripY1 - StripY0 - 2 : 3;
+                PixelArt.At(im.rectTransform, x, StripY1 - 1 - h);
+                PixelArt.Size(im.rectTransform, 1, h);
             }
+            for (; n < ticks.Count; n++) ticks[n].gameObject.SetActive(false);
         }
 
         void Use(int count)
