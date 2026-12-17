@@ -84,26 +84,20 @@ namespace Cuisine
             if (shownFor != e.stain || shownN0 != e.n0) Rebuild(e);
 
             double b = e.BeatIn(t);
-            // appel et réponse : décompte (b < -4), écoute (-4 ≤ b < 0), puis « à toi »
-            bool listen = e.Call && b >= -4 && b < 0;
             bool pre = b < 0;
-            double cb = e.Call && !listen && pre ? b + 4 : b;   // décompte jusqu'à l'écoute
-            status.text = listen ? "ÉCOUTE…" : pre ? "PRÊT… " + Mathf.CeilToInt((float)-cb)
-                        : e.Call ? "À TOI ! " + game.hud.scrubLabel + " DE MÉMOIRE" : game.hud.scrubLabel + " AVEC LES GOUTTES";
-            status.color = listen ? Blue : pre ? White : Gold;
-            track.GetComponent<Image>().color = new Color(0, 0, 0, pre && !listen ? .4f : .62f);
-            float hx = Mathf.Clamp01((float)(listen ? b + 4 : b) / 4f);
+            status.text = pre ? "PRÊT… " + Mathf.CeilToInt((float)-b) : game.hud.scrubLabel + " AVEC LES GOUTTES";
+            status.color = pre ? White : Gold;
+            track.GetComponent<Image>().color = new Color(0, 0, 0, pre ? .4f : .62f);
+            float hx = Mathf.Clamp01((float)b / 4f);
             head.anchorMin = new Vector2(hx, 0); head.anchorMax = new Vector2(hx, 1);
-            HeadColor(listen ? Blue : White);
+            HeadColor(White);
 
             double w = e.Window;
             for (int i = 0; i < e.notes.Count && i < noteImgs.Count; i++)
             {
                 var s = e.notes[i]; var im = noteImgs[i];
                 bool due = !s.judged && !s.held && System.Math.Abs(t - e.NoteTime(s)) <= w;
-                // à l'écoute, la note s'allume quand sa goutte tombe
-                bool drip = listen && System.Math.Abs(t - e.ListenTime(s)) <= w;
-                im.color = s.judged ? (s.ok ? Gold : Red) : s.held ? CuisineArt.Hex("#bfe6ff") : due || drip ? Blue : (pre && !listen ? new Color(1, 1, 1, .1f) : Idle);
+                im.color = s.judged ? (s.ok ? Gold : Red) : s.held ? CuisineArt.Hex("#bfe6ff") : due ? Blue : (pre ? new Color(1, 1, 1, .1f) : Idle);
                 // le mot reste lisible sur la barre claire (tenue, jugée) comme sur la barre sombre (en attente)
                 var hl = i < holdLabels.Count ? holdLabels[i] : null;
                 if (hl) hl.color = s.judged || s.held || due ? new Color(.04f, .06f, .09f, .95f) : new Color(1, 1, 1, .9f);
@@ -160,7 +154,7 @@ namespace Cuisine
             HeadColor(White);
             shownFor = e.stain; shownN0 = e.n0;
             Clear();
-            title.text = (e.stain.dried ? "SANG SÉCHÉ · PARFAIT" : e.pattern.name) + (e.Call ? " · ÉCHO" : e.pattern.HasHold ? " · MAINTIENS" : "");
+            title.text = (e.stain.dried ? "SANG SÉCHÉ · PARFAIT" : e.pattern.name) + (e.pattern.HasHold ? " · MAINTIENS" : "");
             foreach (var s in e.notes)
             {
                 float x = s.n.o / 4f;

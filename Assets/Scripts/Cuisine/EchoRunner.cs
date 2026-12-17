@@ -30,17 +30,10 @@ namespace Cuisine
         public readonly List<NoteState> notes = new List<NoteState>();
 
         public bool Active => stain != null;
-        // appel et réponse : la mesure d'écoute (gouttes seules) précède la mesure jouée n0
-        public bool Call => stain != null && stain.callResponse;
-        public double ListenTime(NoteState s) => T0 + (n0 - 4 + s.n.o) * Spb;
         double Spb => game.Spb;
         double T0 => game.clock.T0;
-        // de mémoire, sans goutte à suivre : la fenêtre est plus large
-        double W => game.clock.windowMs / 1000.0 * (Call ? game.echoWindowScale : 1);
+        double W => game.clock.windowMs / 1000.0;
         public double Window => W;
-        // écho : nombre de passages ratés sur cette tache ; après un raté, les gouttes reviennent tout bas pour aider
-        int callFails; Stain failsFor;
-        public bool CallHelp => Call && callFails > 0;
         public double NoteTime(NoteState s) => T0 + (n0 + s.n.o) * Spb;
         public double StartTime => T0 + n0 * Spb;
         // position dans la mesure jouée, en temps (négatif pendant le décompte)
@@ -91,14 +84,13 @@ namespace Cuisine
                         if (CuisineGame.Learn("resetTuto")) g.hud.Tip("RÉUSSIS AU MOINS " + need + " NOTES SUR " + notes.Count + " POUR QUE ÇA COMPTE", "#ff9a3c", 3f);
                     }
                     else g.hud.Pop("ENCORE UNE FOIS…", "#7cc8ff");
-                    if (Call && callFails++ == 0) g.hud.Tip("LES GOUTTES T'AIDENT TOUT BAS · REJOUE LE MÊME RYTHME", "#7cc8ff", 3f);
                 }
             }
             double endT = T0 + (n0 + 4) * Spb;
             if (done && t > endT - Spb * .2)
             {
-                // on enchaîne : deux temps de pause, puis le motif recommence (appel et réponse : d'abord la mesure d'écoute)
-                var st = stain; double nx = n0 + 6 + (Call ? 4 : 0);
+                // on enchaîne : deux temps de pause, puis le motif recommence
+                var st = stain; double nx = n0 + 6;
                 Stop();
                 if (!st.done && g.water >= 8 && g.NearStain() == st && !g.director.WatchActive(t)) Begin(st, t, nx);
             }
@@ -108,38 +100,30 @@ namespace Cuisine
         {
             var g = game;
             double p = (t - T0) / Spb;
-            if (s != failsFor) { callFails = 0; failsFor = s; }   // une autre tache : l'aide repart de zéro
             stain = s; done = false; hpAtStart = s.hp;
             pattern = StainPatterns.Get(s.pattern);
             // le motif se complique quand le combo est haut (pas sur la grande flaque ni le sang séché)
-            int level = s.final || s.dried || s.callResponse ? 0 : g.combo >= g.hardCombo2 ? 2 : g.combo >= g.hardCombo1 ? 1 : 0;
+            int level = s.final || s.dried ? 0 : g.combo >= g.hardCombo2 ? 2 : g.combo >= g.hardCombo1 ? 1 : 0;
             if (level > 0)
             {
                 pattern = StainPatterns.Harden(pattern, level, g.rng);
                 if (g.Once("harder" + level)) g.hud.Tip(level >= 2 ? "COMBO ÉNORME : ENCORE PLUS DE NOTES" : "GROS COMBO : LE MOTIF SE COMPLIQUE", "#f2c94c");
             }
-            bool call = s.callResponse;
-            n0 = force ?? Math.Ceiling((p + 2.6) / 2) * 2 + (call ? 4 : 0);
+            n0 = force ?? Math.Ceiling((p + 2.6) / 2) * 2;
             notes.Clear();
             foreach (var n in pattern.notes) notes.Add(new NoteState { n = n });
-            // décompte : un « tic » par temps jusqu'à la première note (le dernier plus aigu) ;
-            // appel et réponse : jusqu'à la mesure d'écoute, puis un tic discret par temps pendant qu'on rejoue
-            double first = call ? n0 - 4 : n0;
-            for (double b = Math.Ceiling(p + .1); b < first; b++) g.sfx.ScheduleSfx(b >= first - 1 ? "tickHi" : "tickLo", T0 + b * Spb, .9f);
-            if (call) for (int b = 0; b < 4; b++) g.sfx.ScheduleSfx("tickLo", T0 + (n0 + b) * Spb, .6f);
-            // gouttes du robinet : pile sur chaque note (appel et réponse : dans la mesure d'écoute seulement)
+            // décompte : un « tic » par temps jusqu'à la première note (le dernier plus aigu)
+            for (double b = Math.Ceiling(p + .1); b < n0; b++) g.sfx.ScheduleSfx(b >= n0 - 1 ? "tickHi" : "tickLo", T0 + b * Spb, .9f);
+            // gouttes du robinet : pile sur chaque note
             for (int i = 0; i < notes.Count; i++)
             {
-                double at = T0 + (first + notes[i].n.o) * Spb;
+                double at = T0 + (n0 + notes[i].n.o) * Spb;
                 g.sfx.ScheduleSfx("plic" + (i % 6), at);
                 if (notes[i].n.h > 0) g.sfx.ScheduleSfx("stream", at, .8f);
-                // écho raté une fois : la goutte revient tout bas sur la réponse
-                if (call && callFails > 0) g.sfx.ScheduleSfx("plic" + (i % 6), T0 + (n0 + notes[i].n.o) * Spb, .3f);
             }
             // une règle à la fois : chaque nouveauté est expliquée la première fois qu'on la rencontre
             string key = g.hud.scrubLabel;
-            if (call && CuisineGame.Learn("callTuto")) g.hud.Banner("ÉCHO", "Écoute les gouttes… puis rejoue-les de mémoire, sans elles", 3.6f, "#7cc8ff", true);
-            else if (CuisineGame.Learn("echoTuto")) g.hud.Banner("FROTTE EN RYTHME", $"Appuie sur {key} en même temps que chaque goutte du robinet", 3.6f, "#7cc8ff", true);
+            if (CuisineGame.Learn("echoTuto")) g.hud.Banner("FROTTE EN RYTHME", $"Appuie sur {key} en même temps que chaque goutte du robinet", 3.6f, "#7cc8ff", true);
             else if (pattern.HasHold && CuisineGame.Learn("holdTuto")) g.hud.Banner("NOTE LONGUE", $"Garde {key} enfoncé tant que la barre bleue dure", 3.4f, "#bfe6ff", true);
             else if (s.dried && CuisineGame.Learn("driedTuto")) g.hud.Banner("SANG SÉCHÉ", "Seuls les PARFAIT comptent : frappe pile sur la goutte", 3.4f, "#c46a5a", true);
         }
@@ -149,17 +133,6 @@ namespace Cuisine
         {
             float best = 0;
             double b = BeatIn(t);
-            // appel et réponse, mesure d'écoute : la tache saute sur chaque goutte
-            if (Call && b >= -4 && b < 0)
-            {
-                float lb = 0;
-                foreach (var s in notes)
-                {
-                    double d = (t - ListenTime(s)) / Spb;
-                    if (d >= -.04 && d < .3) lb = Mathf.Max(lb, 1 - (float)Math.Max(0, d) / .3f);
-                }
-                return lb;
-            }
             if (b < 0) return Mathf.Max(0, 1 - (float)((b % 1 + 1) % 1) * 4);
             foreach (var s in notes)
             {
@@ -174,7 +147,6 @@ namespace Cuisine
         public float NextNoteApproach(double t)
         {
             double b = BeatIn(t);
-            if (Call && b >= -4 && b < 0) return -1;   // on écoute : pas de cercle « frappe maintenant »
             if (b < 0) return (float)((b % 1 + 1) % 1);
             double best = double.MaxValue;
             foreach (var s in notes)
@@ -195,7 +167,7 @@ namespace Cuisine
         {
             var g = game;
             double w = W;
-            if (t < StartTime - w) { g.hud.Pop(Call && t >= StartTime - 4 * Spb ? "ÉCOUTE D'ABORD…" : "PRÊT…", "#7cc8ff"); return; } // pendant le décompte (et l'écoute) : rien ne compte
+            if (t < StartTime - w) { g.hud.Pop("PRÊT…", "#7cc8ff"); return; } // pendant le décompte : rien ne compte
             NoteState best = null; double bd = 1e9;
             foreach (var s in notes)
             {

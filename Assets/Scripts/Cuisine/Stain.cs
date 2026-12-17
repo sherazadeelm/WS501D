@@ -15,8 +15,6 @@ namespace Cuisine
         [Tooltip("Sang séché : seuls les frottements parfaits comptent")]
         public bool dried;
         [HideInInspector] public double lastHit;
-        // appel et réponse : les gouttes jouent le motif une mesure, puis on le rejoue seul la mesure suivante
-        [HideInInspector] public bool callResponse;
 
         public enum Mount { Auto, Floor, Face, Wall }
         [Header("Où la tache est dessinée")]
