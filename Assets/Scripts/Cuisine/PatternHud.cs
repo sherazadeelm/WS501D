@@ -5,48 +5,105 @@ using UnityEngine.UI;
 
 namespace Cuisine
 {
-    // Partition de la tache (en bas de l'écran) et message « NE BOUGE PLUS » (au centre).
-    // Construite au lancement, sous l'interface existante : rien à régler dans la scène.
+    // La partition, en bas de l'écran : une cassette en pixel art. La bande défile de droite à gauche entre les deux bobines
+    // et apporte les gouttes vers la cible (les crochets de mise au point d'un caméscope), 3 temps à l'avance :
+    // on frappe quand la goutte passe sous le trait. Pendant qu'il regarde, la bande passe au rouge et apporte ses pas.
+    // Au centre : le message « NE BOUGE PLUS ». Construite au lancement, sous l'interface existante : rien à régler dans la scène.
+    // Maquette : Screenshots/apercus/maquette_v2_cassette.html
     public class PatternHud : MonoBehaviour
     {
-        CuisineGame game;
-        RectTransform panel, track, head;
-        Image headLine; TextMeshProUGUI headTri;
-        TextMeshProUGUI status, title, watch;
-        readonly List<Image> noteImgs = new List<Image>();
-        readonly List<TextMeshProUGUI> holdLabels = new List<TextMeshProUGUI>();   // « MAINTIENS » dans chaque note longue (null pour les autres)
-        Stain shownFor;
-        double shownN0 = double.MinValue;
-        // ses pas (pendant la surveillance) : la mesure affichée et les pas qu'elle contient
-        double shownStepMeasure = double.MinValue;
-        readonly List<KillerSteps.Step> shownSteps = new List<KillerSteps.Step>();
-        static readonly Color StepRed = CuisineArt.Hex("#ff3a3a"), StepDim = new Color(1, .23f, .23f, .35f);
+        // ---- la cassette, en pixels rétro (×4 à l'écran)
+        const int LW = 210, LH = 42, DY = 7;                       // DY : place de la pile du décompte, au-dessus de la cassette
+        const int ReelL = 11, ReelR = 198, ReelY = DY + 17, ReelRadius = 10;
+        const int T0X = 22, T1X = 187, TY0 = DY + 11, TY1 = DY + 23;
+        const int Target = 42, NoteY = DY + 13, BodyY = DY + 14;
+        const float Ahead = 3f, Pxb = (T1X - Target) / Ahead;      // 3 temps visibles avant la cible
+        const float BottomY = 146;                                  // bas de la cassette, depuis le bas de l'écran
+        const int ReelFrames = 6;                                   // 3 rayons : 120° en 6 images
 
-        // la barre : une bande de cassette, graduée comme un compteur de magnétoscope
-        const float TrackW = 760, TrackH = 48, NoteSize = 28;
-        static readonly Color Blue = CuisineArt.Hex("#6fdcff"), Gold = CuisineArt.Hex("#f2c94c"), Red = CuisineArt.Hex("#ff3b4e"),
-                              Idle = new Color(1, 1, 1, .5f), IdleLine = new Color(1, 1, 1, .55f), White = CuisineArt.Hex("#f4f1e8");
+        static readonly Color White = CuisineArt.Hex("#f4f1e8"), Cream = CuisineArt.Hex("#d9d2c0"), Gold = CuisineArt.Hex("#f2c94c"),
+                              StepRed = CuisineArt.Hex("#ff3a3a"), TickSmall = CuisineArt.Hex("#6d655a"), CellOff = CuisineArt.Hex("#333333");
+
+        // ---- dessins (faits une fois, gardés d'une scène à l'autre)
+        static Sprite shellN, shellR, dropW, dropC, dropX, bodyIdle, bodyHeld, stepR, stepG, stepX, corner, tri, battery, scanline;
+        static Sprite[] reelF;
+
+        static readonly string[] DropArt = { "...#....", "...##...", "..####..", ".######.", ".#o#####", "#o######", "#o######", ".######.", "..ssss.." };
+        static readonly string[] StepArt = { ".###.", "#####", "#####", "#####", ".###.", ".....", ".###.", "#####", ".###." };
+
+        CuisineGame game;
+        RectTransform bar, notesBack, notesFront;
+        Image shell, headLine, headTri;
+        readonly Image[] reels = new Image[2], corners = new Image[4], cells = new Image[4];
+        RectTransform batteryRoot;
+        readonly List<Image> ticks = new List<Image>();
+        TextMeshProUGUI watch;
+
+        // une note à l'écran : la goutte (ou l'empreinte) et le filet d'une note longue
+        class View { public Image head, body; }
+        readonly List<View> views = new List<View>();
 
         public void Init(CuisineGame g)
         {
             game = g;
+            MakeSprites();
             var root = (RectTransform)transform;
-            var font = g.hud.font;
 
-            panel = Rect("Partition", root, new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(.5f, 0), new Vector2(0, 186), new Vector2(TrackW, 104));
-            status = Text("Etat", panel, font, 38, TextAlignmentOptions.BottomLeft, new Vector2(0, 1), new Vector2(0, 1), new Vector2(0, 8), new Vector2(560, 50));
-            title = Text("Motif", panel, font, 26, TextAlignmentOptions.BottomRight, new Vector2(1, 1), new Vector2(1, 1), new Vector2(0, 10), new Vector2(420, 40));
-            title.color = CuisineArt.Hex("#b3a99d");
-            ShadowText.Add(status); ShadowText.Add(title, 2f);
-            track = Rect("Piste", panel, new Vector2(0, 0), new Vector2(1, 0), new Vector2(.5f, 0), Vector2.zero, new Vector2(0, TrackH));
-            OsdKit.TapeTrack(track);
-            head = OsdKit.Head(track, font, out headLine, out headTri);
-            panel.gameObject.SetActive(false);
+            var go = new GameObject("Cassette", typeof(RectTransform));
+            bar = (RectTransform)go.transform;
+            bar.SetParent(root, false);
+            bar.anchorMin = bar.anchorMax = new Vector2(.5f, 0); bar.pivot = new Vector2(.5f, 0);
+            bar.anchoredPosition = new Vector2(0, BottomY); bar.sizeDelta = new Vector2(LW, LH) * PixelArt.P;
 
-            watch = Text("NeBougePlus", root, font, 92, TextAlignmentOptions.Center, new Vector2(.5f, 1), new Vector2(.5f, 1), new Vector2(0, -300), new Vector2(1800, 120));
-            watch.color = CuisineArt.Hex("#ff3a3a");
+            shell = PixelArt.Img("Boitier", bar, shellN, Color.white);
+            for (int i = 0; i < 2; i++)
+            {
+                reels[i] = PixelArt.Img(i == 0 ? "BobineGauche" : "BobineDroite", bar, reelF[0], Color.white);
+                PixelArt.At(reels[i].rectTransform, (i == 0 ? ReelL : ReelR) - ReelRadius - 1, ReelY - ReelRadius);
+            }
+            // graduations : deux par demi-temps visible (en haut et en bas de la bande)
+            for (int i = 0; i < 2 * (int)(Ahead * 2 + 8); i++) ticks.Add(PixelArt.Img("Graduation", bar, null, Cream));
+            notesBack = Layer("Filets"); notesFront = Layer("Gouttes");
+
+            headLine = PixelArt.Img("Trait", bar, null, White);
+            PixelArt.At(headLine.rectTransform, Target, TY0 - 1); PixelArt.Size(headLine.rectTransform, 1, TY1 - TY0 + 2);
+            headTri = PixelArt.Img("Triangle", bar, tri, White);
+            PixelArt.At(headTri.rectTransform, Target - 2, TY0 - 5);
+            for (int i = 0; i < 4; i++)
+            {
+                corners[i] = PixelArt.Img("Crochet", bar, corner, Cream);
+                corners[i].rectTransform.localScale = new Vector3(i % 2 == 0 ? 1 : -1, i < 2 ? 1 : -1, 1);
+            }
+
+            // pile du caméscope : le décompte, une case de plus à chaque tic
+            var b = PixelArt.Img("Pile", bar, battery, Color.white);
+            batteryRoot = b.rectTransform;
+            PixelArt.At(batteryRoot, Target - 10, 0);
+            for (int i = 0; i < 4; i++)
+            {
+                cells[i] = PixelArt.Img("Case", batteryRoot, null, White);
+                PixelArt.At(cells[i].rectTransform, 3 + i * 4, 2); PixelArt.Size(cells[i].rectTransform, 3, 3);
+            }
+
+            // lignes de balayage par-dessus la cassette (une ligne sombre sur quatre)
+            var scan = PixelArt.Img("Balayage", bar, scanline, Color.white);
+            scan.type = Image.Type.Tiled;
+            PixelArt.At(scan.rectTransform, 0, DY); scan.rectTransform.sizeDelta = new Vector2(LW, LH - DY) * PixelArt.P;
+
+            bar.gameObject.SetActive(false);
+
+            watch = Text("NeBougePlus", root, g.hud.font, 92, TextAlignmentOptions.Center, new Vector2(.5f, 1), new Vector2(0, -300), new Vector2(1800, 120));
+            watch.color = StepRed;
             TitleFont.Use(watch);
             watch.text = "";
+        }
+
+        RectTransform Layer(string name)
+        {
+            var r = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            r.SetParent(bar, false);
+            r.anchorMin = Vector2.zero; r.anchorMax = Vector2.one; r.offsetMin = r.offsetMax = Vector2.zero;
+            return r;
         }
 
         void LateUpdate()
@@ -54,140 +111,274 @@ namespace Cuisine
             if (game == null) return;
             double t = game.clock.Now;
             var e = game.echo;
+            var d = game.director;
+            bool play = game.phase == CuisineGame.Phase.Play;
 
             // ---- surveillance
-            var d = game.director;
-            if (game.phase == CuisineGame.Phase.Play && d.WatchActive(t))
+            if (play && d.WatchActive(t))
             {
                 bool warn = d.WatchWarning(t);
                 watch.text = warn ? "IL ARRIVE… ARRÊTE-TOI ET ÉCOUTE" : d.watchCaught ? "IL T'A VU" : game.soap.Hidden ? "CACHÉ… IL NE TE VOIT PAS" : "NE BOUGE PLUS";
                 watch.fontSize = warn ? 52 : 92;
-                watch.color = warn ? CuisineArt.Hex("#ff9a7a") : CuisineArt.Hex("#ff3a3a");
+                watch.color = warn ? CuisineArt.Hex("#ff9a7a") : StepRed;
                 watch.alpha = warn && Mathf.FloorToInt(Time.time * 4) % 2 == 0 ? .35f : 1;
             }
             else watch.text = "";
 
-            // ---- ses pas sur la partition (pendant qu'il regarde)
             var ks = game.steps;
-            if (game.phase == CuisineGame.Phase.Play && ks != null && ks.Active && d.WatchActive(t))
-            {
-                panel.gameObject.SetActive(true);
-                ShowSteps(ks, d, t);
-                return;
-            }
-            shownStepMeasure = double.MinValue;
+            bool steps = play && ks != null && ks.Active && d.WatchActive(t);
+            bool pattern = !steps && play && game.usePatterns && e != null && e.Active;
+            bar.gameObject.SetActive(steps || pattern);
+            if (!steps && !pattern) return;
 
-            // ---- partition
-            bool show = game.usePatterns && e != null && e.Active && game.phase == CuisineGame.Phase.Play;
-            panel.gameObject.SetActive(show);
-            if (!show) { shownFor = null; return; }
-            if (shownFor != e.stain || shownN0 != e.n0) Rebuild(e);
-
-            double b = e.BeatIn(t);
-            bool pre = b < 0;
-            status.text = pre ? "PRÊT… " + Mathf.CeilToInt((float)-b) : game.hud.scrubLabel + " AVEC LES GOUTTES";
-            status.color = pre ? White : Gold;
-            track.GetComponent<Image>().color = new Color(0, 0, 0, pre ? .4f : .62f);
-            float hx = Mathf.Clamp01((float)b / 4f);
-            head.anchorMin = new Vector2(hx, 0); head.anchorMax = new Vector2(hx, 1);
-            HeadColor(White);
-
-            double w = e.Window;
-            for (int i = 0; i < e.notes.Count && i < noteImgs.Count; i++)
-            {
-                var s = e.notes[i]; var im = noteImgs[i];
-                bool due = !s.judged && !s.held && System.Math.Abs(t - e.NoteTime(s)) <= w;
-                im.color = s.judged ? (s.ok ? Gold : Red) : s.held ? CuisineArt.Hex("#bfe6ff") : due ? Blue : (pre ? new Color(1, 1, 1, .1f) : Idle);
-                // le mot reste lisible sur la barre claire (tenue, jugée) comme sur la barre sombre (en attente)
-                var hl = i < holdLabels.Count ? holdLabels[i] : null;
-                if (hl) hl.color = s.judged || s.held || due ? new Color(.04f, .06f, .09f, .95f) : new Color(1, 1, 1, .9f);
-            }
+            double beat = (t - game.clock.T0) / game.Spb;
+            Spin(beat);
+            if (steps) ShowSteps(ks, t, beat);
+            else ShowPattern(e, t);
         }
 
-        // une mesure de ses pas à la fois : notes rouges, tête de lecture rouge ; un pas couvert devient doré
-        void ShowSteps(KillerSteps ks, RoomDirector d, double t)
+        // ---------------- motif de la tache ----------------
+        void ShowPattern(EchoRunner e, double t)
         {
-            double b = ks.BeatIn(t);
-            double m = ks.FromBeat + System.Math.Max(0, System.Math.Floor((b - ks.FromBeat) / 4)) * 4;
-            if (m != shownStepMeasure) RebuildSteps(ks, m);
-            bool pre = b < ks.FromBeat;
-            bool safe = game.soap.Hidden || t < game.bubbleUntil;
-            status.text = pre ? "ÉCOUTE " + ks.label + "… " + Mathf.CeilToInt((float)(ks.FromBeat - b))
-                        : safe ? "CACHÉ · IL NE T'ENTEND PAS" : game.hud.scrubLabel + " SUR " + ks.label;
-            status.color = pre ? CuisineArt.Hex("#ff9a7a") : StepRed;
-            title.text = "JAMAIS ENTRE";
-            track.GetComponent<Image>().color = new Color(.16f, 0, .02f, pre ? .45f : .72f);
-            float x = Mathf.Clamp01((float)(b - m) / 4f);
-            head.anchorMin = new Vector2(x, 0); head.anchorMax = new Vector2(x, 1);
-            HeadColor(StepRed);
+            Use(e.notes.Count);
+            double b = e.BeatIn(t), w = e.Window;
+            Tape(false, b);
 
-            double w = game.clock.windowMs / 1000.0 * 1.2;
-            for (int i = 0; i < shownSteps.Count && i < noteImgs.Count; i++)
+            double next = double.MaxValue;
+            for (int i = 0; i < views.Count; i++)
             {
-                var s = shownSteps[i]; double st = ks.StepTime(s);
-                bool due = !s.used && System.Math.Abs(t - st) <= w;
-                noteImgs[i].color = s.used ? Gold : due ? StepRed : t > st + w ? StepDim : new Color(1, .35f, .35f, .7f);
-            }
-        }
+                var v = views[i];
+                if (i >= e.notes.Count) { Hide(v); continue; }
+                var s = e.notes[i];
+                float x = Target + (float)(s.n.o - b) * Pxb;
+                bool hold = s.n.h > 0;
+                if (!s.judged && !s.held && s.n.o - b > -.1) next = System.Math.Min(next, s.n.o - b);
 
-        void HeadColor(Color c) { headLine.color = c; headTri.color = c; }
-
-        Image Note(string name, float x, float w, float h) => OsdKit.Note(track, x, w, h);
-
-        void Clear() { OsdKit.ClearNotes(noteImgs); holdLabels.Clear(); }
-
-        void RebuildSteps(KillerSteps ks, double m)
-        {
-            shownStepMeasure = m; shownFor = null; shownN0 = double.MinValue;
-            Clear(); shownSteps.Clear();
-            foreach (var s in ks.steps)
-            {
-                if (s.beat < m - .01 || s.beat >= m + 4 - .01) continue;
-                float x = (float)(s.beat - m) / 4f;
-                noteImgs.Add(Note("Pas", x, NoteSize, NoteSize)); holdLabels.Add(null); shownSteps.Add(s);
-            }
-            head.SetAsLastSibling();
-        }
-
-        void Rebuild(EchoRunner e)
-        {
-            HeadColor(White);
-            shownFor = e.stain; shownN0 = e.n0;
-            Clear();
-            title.text = (e.stain.dried ? "SANG SÉCHÉ · PARFAIT" : e.pattern.name) + (e.pattern.HasHold ? " · MAINTIENS" : "");
-            foreach (var s in e.notes)
-            {
-                float x = s.n.o / 4f;
-                var im = s.n.h > 0 ? Note("NoteLongue", x, s.n.h / 4f * TrackW - 6, NoteSize - 4) : Note("Note", x, NoteSize, NoteSize);
-                var r = im.rectTransform;
-                noteImgs.Add(im);
-                // note longue : on écrit dedans ce qu'il faut faire
-                if (s.n.h > 0)
+                // une note réussie disparaît dans la cible ; une note ratée continue sa route, éteinte
+                if (s.judged && s.ok) { Hide(v); continue; }
+                bool held = s.held && !s.judged;
+                if (hold && !s.judged)
                 {
-                    var lbl = Text("Maintiens", r, game.hud.font, 22, TextAlignmentOptions.Center, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
-                    lbl.rectTransform.pivot = new Vector2(.5f, .5f);
-                    lbl.rectTransform.offsetMin = lbl.rectTransform.offsetMax = Vector2.zero;
-                    lbl.text = "MAINTIENS"; lbl.color = new Color(1, 1, 1, .9f); lbl.characterSpacing = 2;
-                    holdLabels.Add(lbl);
+                    float x2 = Mathf.Min(T1X - 1, x + s.n.h * Pxb), xs = Mathf.Max(T0X, held ? Target : x);
+                    Body(v, xs, x2, held);
                 }
-                else holdLabels.Add(null);
+                else v.body.gameObject.SetActive(false);
+                if (held) { v.head.gameObject.SetActive(false); continue; }
+                bool due = !s.judged && System.Math.Abs(t - e.NoteTime(s)) <= w;
+                Head(v, x, s.judged ? dropX : due ? dropC : dropW, 8, false);
             }
-            head.SetAsLastSibling();
+            Aim(next, false);
+            Battery(b < 0 ? 5 - Mathf.CeilToInt((float)-b) : -1, White);
         }
 
-        static RectTransform Rect(string name, Transform parent, Vector2 aMin, Vector2 aMax, Vector2 pivot, Vector2 pos, Vector2 size)
+        // ---------------- ses pas, pendant qu'il regarde ----------------
+        void ShowSteps(KillerSteps ks, double t, double beat)
         {
-            var go = new GameObject(name, typeof(RectTransform));
-            var r = (RectTransform)go.transform;
+            Use(ks.steps.Count);
+            Tape(true, beat);
+            double w = game.clock.windowMs / 1000.0 * 1.2, next = double.MaxValue;
+            for (int i = 0; i < views.Count; i++)
+            {
+                var v = views[i];
+                if (i >= ks.steps.Count) { Hide(v); continue; }
+                var s = ks.steps[i];
+                double st = ks.StepTime(s);
+                bool past = t > st + w;
+                if (!s.used && !past) next = System.Math.Min(next, s.beat - beat);
+                v.body.gameObject.SetActive(false);
+                // un pas couvert devient doré ; un pas passé sans frotter s'éteint ; l'empreinte alterne gauche / droite
+                Head(v, Target + (float)(s.beat - beat) * Pxb, s.used ? stepG : past ? stepX : stepR, 5, i % 2 == 1);
+            }
+            Aim(next, true);
+            double pre = ks.FromBeat - beat;
+            Battery(pre > 0 ? 5 - Mathf.CeilToInt((float)pre) : -1, StepRed);
+        }
+
+        // ---------------- pièces de la cassette ----------------
+        // bobines : un quart de tour par temps (la droite un peu moins vite : elle est plus pleine)
+        void Spin(double beat)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                double turns = beat * .25 * (i == 0 ? 1 : .8);
+                int f = (int)(((turns * 3 % 1) + 1) % 1 * ReelFrames) % ReelFrames;
+                reels[i].sprite = reelF[f];
+            }
+        }
+
+        // la bande (rouge pendant qu'il regarde) et ses graduations, qui défilent avec elle
+        void Tape(bool red, double b)
+        {
+            shell.sprite = red ? shellR : shellN;
+            headLine.color = headTri.color = red ? StepRed : White;
+            int n = 0;
+            for (int k = (int)System.Math.Floor(b * 2) - 2; k <= (b + Ahead + 1) * 2 && n + 1 < ticks.Count; k++)
+            {
+                float x = Mathf.Round(Target + (float)(k / 2.0 - b) * Pxb);
+                if (x < T0X || x >= T1X) continue;
+                bool big = k % 2 == 0;
+                int h = big ? 2 : 1;
+                for (int side = 0; side < 2; side++)
+                {
+                    var im = ticks[n++];
+                    im.gameObject.SetActive(true);
+                    im.color = big ? Cream : TickSmall;
+                    PixelArt.At(im.rectTransform, x, side == 0 ? TY0 : TY1 - h);
+                    PixelArt.Size(im.rectTransform, 1, h);
+                }
+            }
+            for (; n < ticks.Count; n++) ticks[n].gameObject.SetActive(false);
+        }
+
+        // crochets de mise au point : ouverts, ils se referment sur la prochaine note pendant le dernier temps
+        void Aim(double next, bool red)
+        {
+            float o = next <= 1 ? Mathf.Clamp01((float)next) : 1;
+            Color c = red ? StepRed : next <= 1 ? Gold : Cream;
+            int w = Mathf.RoundToInt(6 + o * 7), h = Mathf.RoundToInt(6 + o * 4), cy = DY + 17;
+            for (int i = 0; i < 4; i++)
+            {
+                bool right = i % 2 == 1, bottom = i >= 2;
+                // un crochet retourné pivote sur son coin haut gauche : on le décale d'un pixel
+                float x = right ? Target + w + 1 : Target - w, y = bottom ? cy + h + 1 : cy - h;
+                corners[i].color = c;
+                PixelArt.At(corners[i].rectTransform, x, y);
+            }
+        }
+
+        // pile : lit = nombre de cases allumées (−1 = cachée)
+        void Battery(int lit, Color c)
+        {
+            batteryRoot.gameObject.SetActive(lit >= 0);
+            for (int i = 0; i < 4; i++) cells[i].color = i < lit ? c : CellOff;
+        }
+
+        void Use(int count)
+        {
+            while (views.Count < count)
+            {
+                var v = new View { body = PixelArt.Img("Filet", notesBack, bodyIdle, Color.white), head = PixelArt.Img("Goutte", notesFront, dropW, Color.white) };
+                v.body.type = Image.Type.Tiled; v.body.pixelsPerUnitMultiplier = 1f / PixelArt.P;
+                views.Add(v);
+            }
+        }
+
+        static void Hide(View v) { v.head.gameObject.SetActive(false); v.body.gameObject.SetActive(false); }
+
+        // la goutte (ou l'empreinte), centrée sur x ; elle apparaît en fondu à l'entrée de la bande
+        void Head(View v, float x, Sprite s, int artW, bool flip)
+        {
+            var im = v.head;
+            bool on = x > T0X + artW / 2f && x < T1X - artW / 2f;
+            im.gameObject.SetActive(on);
+            if (!on) return;
+            if (im.sprite != s) { im.sprite = s; im.rectTransform.sizeDelta = s.rect.size * PixelArt.P; }
+            im.color = new Color(1, 1, 1, Mathf.Clamp01((T1X - artW / 2f - x) / 10f));
+            float left = Mathf.Round(x) - artW / 2 - 1;
+            im.rectTransform.localScale = new Vector3(flip ? -1 : 1, 1, 1);
+            PixelArt.At(im.rectTransform, flip ? left + s.rect.width : left, NoteY);
+        }
+
+        // le filet d'eau d'une note longue, de xs à x2 ; il s'éclaire pendant qu'on tient
+        void Body(View v, float xs, float x2, bool held)
+        {
+            var im = v.body;
+            bool on = x2 - xs >= 1 && xs < T1X;
+            im.gameObject.SetActive(on);
+            if (!on) return;
+            im.sprite = held ? bodyHeld : bodyIdle;
+            im.color = new Color(1, 1, 1, Mathf.Clamp01((T1X - xs) / 10f));
+            PixelArt.At(im.rectTransform, xs, BodyY);
+            PixelArt.Size(im.rectTransform, Mathf.Round(x2) - Mathf.Round(xs), 6);
+        }
+
+        // ---------------- dessins ----------------
+        static void MakeSprites()
+        {
+            if (shellN) return;
+            shellN = Shell(false); shellR = Shell(true);
+
+            dropW = PixelArt.Art("GoutteBlanche", DropArt, PixelArt.Pal(('#', "#f4f1e8"), ('o', "#ffffff"), ('s', "#9b9384")));
+            dropC = PixelArt.Art("GoutteBleue", DropArt, PixelArt.Pal(('#', "#6fdcff"), ('o', "#d8f6ff"), ('s', "#2f8fc0")));
+            dropX = PixelArt.Art("GoutteRatee", DropArt, PixelArt.Pal(('#', "#7a2a2e"), ('o', "#a84a4a"), ('s', "#4a1416")));
+            stepR = PixelArt.Art("PasRouge", StepArt, PixelArt.Pal(('#', "#ff3a3a")));
+            stepG = PixelArt.Art("PasDore", StepArt, PixelArt.Pal(('#', "#f2c94c")));
+            stepX = PixelArt.Art("PasEteint", StepArt, PixelArt.Pal(('#', "#8a1420")));
+            bodyIdle = Body(CuisineArt.Hex("#d8f6ff"), CuisineArt.Hex("#2f8fc0"), CuisineArt.Hex("#2f8fc0"));
+            bodyHeld = Body(CuisineArt.Hex("#ffffff"), CuisineArt.Hex("#bfe6ff"), CuisineArt.Hex("#bfe6ff"));
+            var w = PixelArt.Pal(('#', "#ffffff"));
+            corner = PixelArt.Art("Crochet", new[] { "###", "#..", "#.." }, w, false);
+            tri = PixelArt.Art("Triangle", new[] { "#####", ".###.", "..#.." }, w, false);
+
+            var p = new PixelArt.Painter(22, 7);
+            p.Box(1, 0, 19, 7, Color.white); p.Box(2, 1, 17, 5, Color.black); p.Box(20, 2, 1, 3, Color.white);
+            p.Fringe();
+            battery = p.ToSprite("Pile");
+
+            var sc = new PixelArt.Painter(1, 4);
+            sc.Px(0, 3, new Color(0, 0, 0, .28f));
+            scanline = sc.ToSprite("Balayage", true);
+
+            reelF = new Sprite[ReelFrames];
+            for (int f = 0; f < ReelFrames; f++) reelF[f] = Reel(f / (float)ReelFrames * Mathf.PI * 2 / 3);
+        }
+
+        // boîtier de la cassette et bande (rouge pendant qu'il regarde)
+        static Sprite Shell(bool red)
+        {
+            var p = new PixelArt.Painter(LW, LH);
+            Color body = CuisineArt.Hex("#0f0a08");
+            p.Box(1, DY + 2, LW - 2, 30, body); p.Box(2, DY + 1, LW - 4, 32, body);
+            p.Box(2, DY + 1, LW - 4, 1, CuisineArt.Hex("#5a4e44")); p.Box(2, DY + 32, LW - 4, 1, CuisineArt.Hex("#3a302a"));
+            p.Box(1, DY + 2, 1, 30, CuisineArt.Hex("#4a3f37")); p.Box(LW - 2, DY + 2, 1, 30, CuisineArt.Hex("#3a302a"));
+            foreach (int x in new[] { 26, LW - 27 }) { p.Px(x, DY + 4, CuisineArt.Hex("#7a6c60")); p.Px(x, DY + 29, CuisineArt.Hex("#7a6c60")); }
+            p.Box(T0X + 30, DY + 27, T1X - T0X - 60, 3, CuisineArt.Hex("#1c1411")); p.Box(T0X + 30, DY + 4, T1X - T0X - 60, 3, CuisineArt.Hex("#1c1411"));
+            p.Box(T0X, TY0, T1X - T0X, TY1 - TY0, CuisineArt.Hex(red ? "#2a0a0e" : "#2a1d18"));
+            p.Box(T0X, TY0 + 1, T1X - T0X, 1, CuisineArt.Hex(red ? "#3d1015" : "#3b2a22"));
+            p.Box(T0X, TY1 - 2, T1X - T0X, 1, CuisineArt.Hex(red ? "#14040a" : "#170f0c"));
+            p.Box(T0X, TY0 - 1, T1X - T0X, 1, CuisineArt.Hex("#8a7a6c")); p.Box(T0X, TY1, T1X - T0X, 1, CuisineArt.Hex("#8a7a6c"));
+            p.Fringe();
+            return p.ToSprite(red ? "CassetteRouge" : "Cassette");
+        }
+
+        // filet d'une note longue : un motif tramé de 2×6 pixels, répété
+        static Sprite Body(Color top, Color dots, Color bottom)
+        {
+            var p = new PixelArt.Painter(2, 6);
+            for (int x = 0; x < 2; x++) { p.Px(x, 0, top); p.Px(x, 5, bottom); }
+            for (int y = 1; y < 5; y++) for (int x = 0; x < 2; x++) if ((x + y) % 2 == 0) p.Px(x, y, dots);
+            return p.ToSprite("Filet", true);
+        }
+
+        // bobine : un disque, un moyeu et trois rayons, tournés de « ang »
+        static Sprite Reel(float ang)
+        {
+            int r = ReelRadius;
+            var p = new PixelArt.Painter(2 * r + 3, 2 * r + 1);
+            Color rim = CuisineArt.Hex("#6d655a"), tape = CuisineArt.Hex("#170f0c"), hub = CuisineArt.Hex("#1a1411"), light = CuisineArt.Hex("#c9c1b0");
+            float third = Mathf.PI * 2 / 3;
+            for (int y = -r; y <= r; y++)
+                for (int x = -r; x <= r; x++)
+                {
+                    float d = Mathf.Sqrt(x * x + y * y);
+                    if (d > r + .3f) continue;
+                    Color c = d > r - 1.2f ? rim : d > 4.5f ? tape : light;
+                    if (d > 2 && d <= 4.5f) c = hub;
+                    float a = Mathf.Atan2(y, x) - ang, k = ((a % third) + third) % third;
+                    if (d > 4.5f && d < r - 1.2f && (k < .22f || k > third - .22f)) c = rim;
+                    if (d <= 2) c = light;
+                    p.Px(x + r + 1, y + r, c);
+                }
+            p.Fringe();
+            return p.ToSprite("Bobine");
+        }
+
+        static TextMeshProUGUI Text(string name, Transform parent, TMP_FontAsset font, float size, TextAlignmentOptions align, Vector2 anchor, Vector2 pos, Vector2 box)
+        {
+            var r = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
             r.SetParent(parent, false);
-            r.anchorMin = aMin; r.anchorMax = aMax; r.pivot = pivot;
-            r.anchoredPosition = pos; r.sizeDelta = size;
-            return r;
-        }
-
-        static TextMeshProUGUI Text(string name, Transform parent, TMP_FontAsset font, float size, TextAlignmentOptions align, Vector2 aMin, Vector2 aMax, Vector2 pos, Vector2 box)
-        {
-            var r = Rect(name, parent, aMin, aMax, new Vector2(aMin.x, aMin.y), pos, box);
+            r.anchorMin = r.anchorMax = r.pivot = anchor;
+            r.anchoredPosition = pos; r.sizeDelta = box;
             var t = r.gameObject.AddComponent<TextMeshProUGUI>();
             t.font = font; t.fontSize = size; t.alignment = align; t.color = Color.white;
             t.textWrappingMode = TextWrappingModes.NoWrap; t.overflowMode = TextOverflowModes.Overflow; t.raycastTarget = false;
