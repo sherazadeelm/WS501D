@@ -88,7 +88,7 @@ namespace Cuisine.EditorTools
                 st.mount = m; st.lift = lift; st.drawZ = dz; st.tilt = 90;      // à plat sur le sol, comme dans le prototype
                 return st;
             }
-            S(3.0f, 0, 2, "#7a1121");                                    // au sol, après la première flaque : on apprend l'eau
+            S(4.3f, 2.29f, 2, "#7a1121", Stain.Mount.Face, .3f, .05f);   // au-dessus de la petite étagère : flaque → porte-serviettes → étagère
             S(4.9f, 0, 2, "#6a0f1d", Stain.Mount.Face, .85f, .05f);       // sur la grande serviette, frottée depuis le sol
             S(7.2f, 0, 2, "#7a1121", Stain.Mount.Face, .9f, .05f);        // sur la porte de l'armoire, depuis le sol
             S(7.62f, 3.34f, 2, "#5f7d12");                               // sur le dessus de l'armoire : barre → étagère → armoire
