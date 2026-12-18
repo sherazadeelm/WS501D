@@ -1,3 +1,7 @@
 Pas, poignées et chocs de porte, canalisations (pipes) : d'après « RPG Audio » de Kenney (kenney.nl), licence CC0 1.0 (domaine public).
 Grincements de porte : d'après « Dreadful jarring of dis.ogg », Wikimedia Commons, domaine public.
 Les fichiers .bytes sont des WAV (22 kHz, mono, 16 bits), lus par ProcSfx : ainsi ils tombent pile sur le temps dans le navigateur.
+Cris des screamers (screamer_*) : enregistrements Freesound, licence CC0 1.0 (domaine public), un bout d'1 s, mono 22 kHz :
+  screamer_0 « Forest Monster Scream1 » de Unaxete (freesound.org/s/259281) ; screamer_1 « monster scream 1 » de dzontra015 (freesound.org/s/465916).
+
+Voix de l histoire (Resources/Voix/histoire_*) : générée avec ElevenLabs, coupée et filtrée en radio pour le jeu.

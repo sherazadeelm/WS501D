@@ -72,11 +72,12 @@ namespace Cuisine.EditorTools
             KitchenBuilder.MakeMaterials(tex);
             KitchenBuilder.ConfigureLighting();
             Lightmapping.lightingSettings.bakedGI = false;
-            RenderSettings.ambientSkyColor = new Color(.34f, .38f, .40f);
-            RenderSettings.ambientEquatorColor = new Color(.24f, .27f, .28f);
-            RenderSettings.ambientGroundColor = new Color(.12f, .12f, .12f);
+            // le couloir rouge de l'animation Blender (jumpscare, transition) : ampoules rouge-orangé, brouillard rouge sombre
+            RenderSettings.ambientSkyColor = new Color(.80f, .52f, .46f);
+            RenderSettings.ambientEquatorColor = new Color(.62f, .36f, .32f);
+            RenderSettings.ambientGroundColor = new Color(.26f, .12f, .10f);
             RenderSettings.fog = true; RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = CuisineArt.Hex("#0a0d0e"); RenderSettings.fogDensity = .03f;
+            RenderSettings.fogColor = CuisineArt.Hex("#140302"); RenderSettings.fogDensity = .03f;
 
             int L = 132; float U = 3, len = L * U + 40, zMid = (-15 + L * U + 25) / 2f;
 
@@ -89,15 +90,17 @@ namespace Cuisine.EditorTools
                 if (ti && ti.wrapMode != TextureWrapMode.Repeat) { ti.wrapMode = TextureWrapMode.Repeat; ti.mipmapEnabled = true; ti.anisoLevel = 4; ti.SaveAndReimport(); }
                 return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
             }
-            var floorM = KitchenBuilder.SaveMat("Parquet", CuisineArt.Lit(Color.white, .1f).WithTex(Rep("POU_Parquet"), new Vector2(7 / 4f, len / 4)));
-            var wallM = KitchenBuilder.SaveMat("MurCouloir", CuisineArt.Lit(Color.white, .05f).WithTex(Rep("POU_Mur"), new Vector2(len / 4, 1)));
+            // POU_Mur, POU_Parquet, POU_Plafond : photographiés à plat dans la scène Blender (~/Blender/jumpscare/textures_couloir.py).
+            // Le mur (7 m × 2,6 m, deux portes) est posé sur 4 m de haut : répété tous les 10,8 m.
+            const float WallTile = 4 * 7 / 2.6f;
+            var floorM = KitchenBuilder.SaveMat("Parquet", CuisineArt.Lit(Color.white, .1f).WithTex(Rep("POU_Parquet"), new Vector2(7 / 2.5f, len / 2.5f)));
+            var wallM = KitchenBuilder.SaveMat("MurCouloir", CuisineArt.Lit(Color.white, .05f).WithTex(Rep("POU_Mur"), new Vector2(len / WallTile, 1)));
             var ceilM = KitchenBuilder.SaveMat("Plafond", CuisineArt.Lit(Color.white, 0).WithTex(Rep("POU_Plafond"), new Vector2(7 / 4f, len / 4)));
             var wood = KitchenBuilder.SaveMat("BoisObstacle", CuisineArt.Lit(CuisineArt.Hex("#5a3d22"), .2f));
             var dark = KitchenBuilder.SaveMat("Cloison", CuisineArt.Lit(CuisineArt.Hex("#150406"), .1f));
             var doorLit = KitchenBuilder.SaveMat("BonnePorte", CuisineArt.Unlit(CuisineArt.Hex("#f2c94c", .45f)).Transparent(true));
             var stainM = KitchenBuilder.SaveMat("Tache8a1424", CuisineArt.Lit(CuisineArt.Hex("#8a1424"), 0).WithTex(tex.splat).Cutout(.35f).Emissive(CuisineArt.Hex("#5a0b17") * .8f));
             var trailM = KitchenBuilder.SaveMat("Trainee", CuisineArt.Unlit(new Color(1, 1, 1, .6f)).WithTex(tex.soft).Transparent());
-            var neonM = KitchenBuilder.SaveMat("Neon", CuisineArt.Unlit(CuisineArt.Hex("#bfd8d0")));
             var exitM = KitchenBuilder.SaveMat("Sortie", CuisineArt.Unlit(CuisineArt.Hex("#ffe9a8")));
             var waterSprite = KitchenBuilder.SaveSprite(CuisineArt.GaugeFill(CuisineArt.Grad((0, "#2f7fc4"), (1, "#7cc8ff")), "x"), "UI_JaugeEau");
 
@@ -108,11 +111,16 @@ namespace Cuisine.EditorTools
             KitchenBuilder.Prim(PrimitiveType.Quad, "Mur droit", decor, new Vector3(3.5f, 2, zMid), new Vector3(len, 4, 1), wallM, true, new Vector3(0, 90, 0));
             KitchenBuilder.Prim(PrimitiveType.Quad, "Plafond", decor, new Vector3(0, 4, zMid), new Vector3(7, len, 1), ceilM, true, new Vector3(-90, 0, 0));
             KitchenBuilder.Prim(PrimitiveType.Quad, "Fond derrière le tueur", decor, new Vector3(0, 2, -15), new Vector3(7, 4, 1), dark, true, new Vector3(0, 180, 0));
-            // néons le long des murs, et quelques traces de sang
+            // ampoules nues qui pendent au plafond (au lieu des néons), et quelques traces de sang
+            var bulbM = KitchenBuilder.SaveMat("Ampoule", CuisineArt.Unlit(CuisineArt.Hex("#ff8a5a")));
+            var cordM = KitchenBuilder.SaveMat("Fil", CuisineArt.Unlit(CuisineArt.Hex("#0a0202")));
+            for (int k = 2; k < L; k += 5)
+            {
+                float bx = k % 2 == 0 ? .6f : -.6f;
+                KitchenBuilder.Prim(PrimitiveType.Cube, "Fil", decor, new Vector3(bx, 3.6f, k * U), new Vector3(.02f, .8f, .02f), cordM, true);
+                KitchenBuilder.Prim(PrimitiveType.Sphere, "Ampoule", decor, new Vector3(bx, 3.15f, k * U), new Vector3(.14f, .2f, .14f), bulbM, true);
+            }
             var rnd = new System.Random(7);
-            for (int k = 0; k < L; k += 4)
-                foreach (var nx in new[] { -3.45f, 3.45f })
-                    KitchenBuilder.Prim(PrimitiveType.Cube, "Neon", decor, new Vector3(nx, 3.1f, k * U), new Vector3(.06f, .08f, 2.2f), neonM, true);
             for (int k = 0; k < L; k += 6)
             {
                 float side = rnd.NextDouble() < .5 ? -3.47f : 3.47f;
@@ -149,7 +157,7 @@ namespace Cuisine.EditorTools
             camGo.tag = "MainCamera";
             var cam = camGo.AddComponent<Camera>();
             cam.fieldOfView = 62; cam.nearClipPlane = .1f; cam.farClipPlane = 120;
-            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = CuisineArt.Hex("#0a0d0e");
+            cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = CuisineArt.Hex("#140302");
             cam.allowHDR = false; cam.allowMSAA = false;
             var camData = camGo.AddComponent<UniversalAdditionalCameraData>();
             camData.renderPostProcessing = false; camData.antialiasing = AntialiasingMode.None; camData.renderShadows = false;

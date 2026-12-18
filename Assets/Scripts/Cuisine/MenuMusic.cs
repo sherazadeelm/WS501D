@@ -12,6 +12,7 @@ namespace Cuisine
         ProcSfx sfx;
         float level;
         bool leaving;
+        public float Duck = 1;   // baissée pendant que la voix de l'histoire parle
 
         public static MenuMusic Create(ProcSfx sfx)
         {
@@ -31,7 +32,7 @@ namespace Cuisine
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, .1f);
             level = Mathf.MoveTowards(level, leaving ? 0 : 1, dt / (leaving ? FadeOutTime : FadeInTime));
-            src.volume = level * Volume * (sfx ? sfx.masterVolume * sfx.musicVolume : 1);
+            src.volume = level * Volume * Duck * (sfx ? sfx.masterVolume * sfx.musicVolume : 1);
             if (leaving && level <= 0) Destroy(gameObject);
         }
 

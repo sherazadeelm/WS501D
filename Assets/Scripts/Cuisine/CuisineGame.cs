@@ -117,6 +117,7 @@ namespace Cuisine
         [HideInInspector] public float noise, ulti, water, shake, fovKick, lightBoost, bump;
         [HideInInspector] public float dirt;
         [HideInInspector] public double bubbleUntil, alertUntil, dryHintUntil, transUntil;
+        bool introCut, noiseScared;
         [HideInInspector] public bool onWater;
         [HideInInspector] public List<Stain> stains;
         [HideInInspector] public List<WaterPuddle> waters;
@@ -447,6 +448,9 @@ namespace Cuisine
             onWater = on;
             if (on) soap.WetUntil = t + 2.5;
 
+            // trop de bruit : petit screamer quand la jauge passe les trois quarts (une fois, jusqu'à ce qu'elle redescende)
+            if (phase == Phase.Play && !noiseScared && noise >= noiseCap * .75f) { noiseScared = true; Screamer.Play(Screamer.Kind.Scare, .5f); }
+            else if (noise < noiseCap * .45f) noiseScared = false;
             if (noiseCanKill && noise >= 99 && alertUntil == 0 && !god)
             {
                 alertUntil = t + Spb * 2; hud.Flash(.4f, "#ff0010"); sfx.Play("slam");
@@ -583,6 +587,7 @@ namespace Cuisine
             pr.Fall(soap.X);
             sfx.Play("crash"); fx.Burst(new Vector3(pr.X, pr.Y + .3f, 0), 10, "#cfd8e0"); shake = Mathf.Max(shake, .15f);
             AddNoise(35, t);
+            Screamer.Play(Screamer.Kind.Scare, .5f);   // petit screamer : l'objet tombe, il a peut-être entendu
         }
 
         public Stain NearStain()
@@ -730,9 +735,22 @@ namespace Cuisine
         {
             if (phase != Phase.Play) return;
             phase = Phase.Trans; endReason = kind;
-            transUntil = clock.Now + 2.6;
             sfx.StopMusic();
             director.Lunge(soap.X);
+            // l'animation Blender (il te voit, il te court après), puis coupe franche sur la poursuite
+            introCut = Screamer.HasIntro && !string.IsNullOrEmpty(chaseScene) && Application.CanStreamedLevelBeLoaded(chaseScene);
+            if (introCut)
+            {
+                // Le film de transition reste à l'écran par-dessus le chargement de la poursuite (Screamer survit au changement de scène).
+                // Le chargement bloque le jeu un instant au tout début du film, quand le monstre attend immobile au fond du couloir :
+                // le film reprend ensuite là où il en était, et la poursuite démarre dès sa dernière image, sans blocage.
+                Screamer.Play(Screamer.Kind.Intro);
+                CarryScore = score; ChaseGame.FromSalon = true;
+                transUntil = double.MaxValue;
+                SceneManager.LoadSceneAsync(chaseScene);
+                return;
+            }
+            transUntil = clock.Now + 2.6;
             Screamer.Play(Screamer.Kind.Face, 1f); shake = .35f;
             hud.Banner(reason, "COURS !", 2.5f, "#e3202c", true);
         }

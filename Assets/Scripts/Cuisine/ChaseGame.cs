@@ -67,6 +67,9 @@ namespace Cuisine
         InputAction move, jump, crouch, scrub, power, submit, look;
         System.Random rng;
         float baseBpm, x, y, vy, latV, camX, camY, camRoll, lookK, fovKick, fovRun, shake, bump, lightBoost, baseFov = 62;
+        // on arrive de la transition du salon (le monstre fonce sur nous) : la caméra commence face à lui, puis pivote vers le couloir
+        public static bool FromSalon;
+        bool turnIn;
         double slideUntil, speedUpAt, nextBeat, waitDsp;
         int beatIdx, lastBeatSeen = int.MinValue, best;
         bool lookScared, camInit;
@@ -119,6 +122,7 @@ namespace Cuisine
             baseBpm = clock.bpm;
             lives = startLives; kd = startKillerDistance; water = startWater;
             score = CuisineGame.CarryScore; CuisineGame.CarryScore = 0;
+            turnIn = FromSalon; FromSalon = false;
             best = PlayerPrefs.GetInt("cuisine-best", 0);
             soapBase = soapBody ? soapBody.localScale : Vector3.one;
             arms = killer ? killer.GetComponentsInChildren<Transform>(true).Where(c => c.name == "Bras").ToArray() : new Transform[0];
@@ -273,6 +277,8 @@ namespace Cuisine
 
             if (phase == Phase.Wait)
             {
+                // on arrive du salon : la scène s'est chargée sous le film de transition, on démarre à la dernière image
+                if (turnIn && Screamer.FilmPlaying) { Visuals(t, dt); return; }
                 if (gate.Ready(AudioUnlocked(), StartGate.AnyPressed(gameMap), false)) Begin();
                 else { Visuals(t, dt); return; }
             }
@@ -552,6 +558,15 @@ namespace Cuisine
                 float k = 1 - Mathf.Pow(.0015f, dt);
                 camPos += (want - camPos) * k;
                 target = new Vector3(sp.x, 2, sp.z - 6);
+                if (turnIn && started)
+                {
+                    // le savon se retourne et s'enfuit : la caméra tourne autour de lui (180°) jusqu'à la vue de course
+                    float e = Mathf.SmoothStep(0, 1, Mathf.Clamp01(((float)p + 3.8f) / 2.6f)), th = e * Mathf.PI;
+                    camPos = new Vector3(sp.x + Mathf.Sin(th) * 2.2f, Mathf.Lerp(1.6f, 1.9f, e), sp.z + Mathf.Cos(th) * Mathf.Lerp(4f, 4.3f, e));
+                    target = new Vector3(sp.x * (1 - e), Mathf.Lerp(2f, .95f, e), sp.z - Mathf.Cos(th) * Mathf.Lerp(6f, 9f, e));
+                    camX = x * .7f; camY = 1.9f; camInit = true;
+                    run = 10 * Mathf.Sin(th);   // le champ s'élargit pendant le pivot : effet de vitesse
+                }
             }
             else
             {

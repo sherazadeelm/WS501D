@@ -9,7 +9,7 @@ namespace Cuisine
     // Écrans d'avant partie, par-dessus la première pièce (pas de scène en plus) : menu principal → histoire → comment jouer.
     //  - Titre : l'image du manoir (la même qu'à l'écran de chargement, le nom du jeu est dedans) ; meilleurs scores de la borne ; n'importe quel bouton (action « Start ») continue.
     //    Si personne n'appuie, CuisineGame lance la démo, comme avant (DemoMode) ; un appui pendant la démo arrive à l'histoire.
-    //  - Histoire : 3 cartons de cassette, 10 s au plus ; un bouton passe tout.
+    //  - Histoire : 6 cartons de cassette (la chose cachée dans le grenier), lus par une voix de radio ; un bouton passe tout.
     //  - Comment jouer : les pictogrammes de la borne ; un bouton lance la partie.
     // Style : celui de l'image du manoir (écran de chargement) : rouge, blanc, gris, noir, et une seule typo à empattements.
     // Rendu logiciel : pas de fond noir plein écran dessiné dans l'interface (il coûterait autant que l'ancienne vignette).
@@ -20,16 +20,21 @@ namespace Cuisine
         public Screen Current { get; private set; }
         public bool Done => Current == Screen.Done;
 
-        // durée de chaque carton (10 s au total, au plus)
-        static readonly float[] StoryTime = { 2.6f, 2.7f, 4.4f };
+        // L'histoire : quelque chose vivait caché dans le grenier depuis des mois, sans que personne le sache.
+        // Durée minimale de chaque carton : il dure au moins le temps que la voix (Resources/Voix/histoire_i) lise la phrase.
+        static readonly float[] StoryTime = { 2.4f, 3.2f, 3.0f, 3.0f, 2.8f, 3.0f };
         static readonly string[] StoryText =
         {
             "NOV. 26 1998 — 03:12",
-            "Un meurtre vient d'avoir lieu.",
-            "Le tueur est toujours dans la maison.\nNettoie. Sans bruit.",
+            "Depuis des mois, quelque chose\nvivait caché dans le grenier.",
+            "La nuit, il descendait.\nPersonne ne l'a jamais vu.",
+            "Cette nuit, on l'a surpris.\nIl a tué.",
+            "Il est toujours\ndans la maison.",
+            "Nettoie le sang.\nSans bruit.",
         };
         const float Guard = .35f;      // un appui trop proche du changement d'écran ne compte pas (double appui)
-        const float GlitchTime = .3f;  // décrochage de la bande au début de chaque carton
+        const float FadeIn = .7f, FadeOut = .5f;   // fondu doux d'un carton à l'autre
+        const float VoiceTail = .25f;              // un temps après la fin de la voix
         const int Rows = 5;            // scores montrés
 
         static readonly string[] DropArt = { "...#....", "...##...", "..####..", ".######.", ".#o#####", "#o######", "#o######", ".######.", "..####.." };
@@ -54,6 +59,9 @@ namespace Cuisine
         readonly RectTransform[] drops = new RectTransform[3];
         RectTransform scrubGlyph;
         MenuMusic music;
+        AudioSource voice;
+        AudioClip[] voices;
+        float pageTime;                // durée du carton en cours
 
         public void Init(CuisineGame g, InputActionMap map, bool skipTitle)
         {
@@ -71,7 +79,7 @@ namespace Cuisine
             var sc = root.AddComponent<CanvasScaler>();
             sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(1920, 1080); sc.matchWidthOrHeight = .5f;
 
-            BuildTitle(); BuildStory(); BuildHowTo();
+            BuildTitle(); BuildStory(); BuildHowTo(); LoadVoices();
             music = MenuMusic.Create(g.sfx);
             Show(skipTitle ? Screen.Story : Screen.Title);
         }
@@ -92,7 +100,7 @@ namespace Cuisine
                     break;
                 case Screen.Story:
                     if (pressed) { Show(Screen.HowTo); break; }
-                    if (pageSince >= StoryTime[page]) { if (page + 1 < StoryText.Length) ShowPage(page + 1); else { Show(Screen.HowTo); break; } }
+                    if (pageSince >= pageTime) { if (page + 1 < StoryText.Length) ShowPage(page + 1); else { Show(Screen.HowTo); break; } }
                     AnimateStory();
                     break;
                 case Screen.HowTo:
@@ -126,6 +134,7 @@ namespace Cuisine
             cam.cullingMask = s == Screen.Title ? 1 << BackdropLayer : 0;   // fond noir gratuit : la caméra ne dessine plus la pièce
             if (TryGetComponent(out Doodles d)) d.Show(false);
             if (s == Screen.Story) ShowPage(0);
+            else if (voice) { voice.Stop(); if (music) music.Duck = 1; }
         }
 
         static void Blink(TMP_Text t) => t.alpha = Mathf.FloorToInt(Time.unscaledTime / .6f) % 2 == 0 ? 1 : .25f;
@@ -200,25 +209,48 @@ namespace Cuisine
         void ShowPage(int i)
         {
             page = i; pageSince = 0;
-            card.fontSize = i == 0 ? 140 : 100;
+            card.fontSize = StoryText[i].Contains("\n") ? 100 : 140;   // les dates en grand
             card.text = StoryText[i];
-            game.sfx.Play("glitch", .5f);
+            card.alpha = 0;
+            // la voix de radio lit le carton (la friture du début fait la transition) ; le carton dure au moins le temps de la phrase
+            var v = voices != null && i < voices.Length ? voices[i] : null;
+            pageTime = Mathf.Max(StoryTime[i], v ? v.length + VoiceTail : 0);
+            if (v && voice) { voice.Stop(); voice.clip = v; voice.volume = game.sfx.masterVolume * game.sfx.sfxVolume; voice.Play(); }
+        }
+
+        // voix de l'histoire : WAV mono 16 bits (en-tête de 44 octets) rangés en .bytes, comme les bruits
+        void LoadVoices()
+        {
+            voice = gameObject.AddComponent<AudioSource>();
+            voice.playOnAwake = false;
+            voices = new AudioClip[StoryText.Length];
+            for (int i = 0; i < voices.Length; i++)
+            {
+                var t = Resources.Load<TextAsset>("Voix/histoire_" + i);
+                if (!t) continue;
+                var d = t.bytes; int rate = System.BitConverter.ToInt32(d, 24);
+                var b = new float[(d.Length - 44) / 2];
+                for (int k = 0; k < b.Length; k++) b[k] = System.BitConverter.ToInt16(d, 44 + k * 2) / 32768f;
+                voices[i] = AudioClip.Create("Voix " + i, b.Length, 1, rate, false);
+                voices[i].SetData(b, 0);
+            }
         }
 
         void AnimateStory()
         {
-            // au changement de carton la bande décroche un instant, puis il ne reste qu'une fine ligne de neige en bas
-            bool glitch = pageSince < GlitchTime;
-            card.rectTransform.anchoredPosition = glitch ? new Vector2(Random.Range(-28, 29), Random.Range(-6, 7)) : Vector2.zero;
-            card.alpha = glitch && pageSince < .1f ? 0 : 1;
+            // fondu doux : le texte apparaît, glisse à peine vers le haut, puis s'efface avant le carton suivant
+            float fin = Mathf.SmoothStep(0, 1, pageSince / FadeIn);
+            float fout = Mathf.SmoothStep(0, 1, (pageTime - pageSince) / FadeOut);
+            card.alpha = Mathf.Min(fin, fout);
+            card.rectTransform.anchoredPosition = new Vector2(0, Mathf.Lerp(-14, 0, fin) + Mathf.Lerp(10, 0, fout));
+            if (music) music.Duck = voice && voice.isPlaying ? .45f : 1;
+            // une fine ligne de neige en bas, qui ondule doucement
             for (int i = 0; i < bands.Length; i++)
             {
-                bool on = glitch || i == 0;
-                bands[i].enabled = on;
-                if (!on) continue;
-                float y = glitch ? Random.Range(60, 1000) : 118 + Mathf.PingPong(since * 14, 10);
-                bands[i].rectTransform.anchoredPosition = new Vector2(Random.Range(-90, 91), y);
-                bands[i].rectTransform.sizeDelta = new Vector2(200, glitch ? 32 : 8);
+                bands[i].enabled = i == 0;
+                if (i != 0) continue;
+                bands[i].rectTransform.anchoredPosition = new Vector2(Mathf.Sin(since * 1.3f) * 60, 118 + Mathf.PingPong(since * 14, 10));
+                bands[i].rectTransform.sizeDelta = new Vector2(200, 8);
             }
             counter.text = "SP 0:00:" + Mathf.FloorToInt(since).ToString("00");
         }

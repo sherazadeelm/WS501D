@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: Neon
+  m_Name: Ampoule
   m_Shader: {fileID: 4800000, guid: 650dd9526735d5b46b79224bc6e94025, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
@@ -52,11 +52,11 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.7490196, g: 0.84705883, b: 0.8156863, a: 1}
-    - _Color: {r: 0.7490196, g: 0.84705883, b: 0.8156863, a: 1}
+    - _BaseColor: {r: 1, g: 0.5411765, b: 0.3529412, a: 1}
+    - _Color: {r: 1, g: 0.5411765, b: 0.35294116, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
---- !u!114 &8768140121515990157
+--- !u!114 &7494649380732881009
 MonoBehaviour:
   m_ObjectHideFlags: 11
   m_CorrespondingSourceObject: {fileID: 0}

@@ -44,3 +44,4 @@
 *.asset merge=unityyamlmerge eol=lf
 *.meta eol=lf
 Assets/Resources/Bruits/*.bytes filter=lfs diff=lfs merge=lfs -text
+Assets/Resources/Voix/*.bytes filter=lfs diff=lfs merge=lfs -text
